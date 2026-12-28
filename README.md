@@ -1,10 +1,18 @@
-# Recall
+<p align="center">
+  <img src="Sources/RecallDesignSystem/Resources/Recall.png" width="112" height="112" alt="Recall app icon">
+</p>
 
-English · [简体中文](README.zh-CN.md) · [MIT License](LICENSE)
+<h1 align="center">Recall</h1>
+
+<p align="center">
+  English · <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/joltzeal/recall/releases/latest">Download for macOS</a> · <a href="#screenshots">Screenshots</a> · <a href="LICENSE">MIT License</a>
+</p>
 
 Recall is a native, local-first macOS app for picking up a project where you left off. Link a folder on your Mac to its tasks, Markdown notes, documents and bookmarks. Before switching projects, record what you finished and what to do next.
 
 When you return, press **⌘K** and search for a project name, part of a path or a phrase from your notes. Open the project to review its progress history, turn the next step into a task or jump back to the folder in Finder.
+
+![Recall dashboard with the day's schedule, task progress, recent projects, notes and bookmarks](.github/images/dashboard-en.webp)
 
 ## Features
 
@@ -14,6 +22,18 @@ When you return, press **⌘K** and search for a project name, part of a path or
 - **Bookmarks** — Save links, text and files. Organize by project, folder or tag and search across your workspace.
 - **Dashboard** — Arrange widgets for schedules, world clocks, timers and habits.
 - **Optional services** — Connect a local Magpie gateway for AI features or install plugins for credentials and site monitoring.
+
+## Screenshots
+
+These views follow a sample project, *Tidepool Field Guide*. Select an image to view it at full size.
+
+| Task board | Gantt chart |
+| :---: | :---: |
+| [![Illustration and printing tasks grouped by status](.github/images/kanban-en.webp)](.github/images/kanban-en.webp) | [![Overlapping fieldwork and illustration tasks on the project timeline](.github/images/timeline-en.webp)](.github/images/timeline-en.webp) |
+
+### Markdown notes
+
+[![A field journal entry with tags, a quotation and a checklist for the next visit](.github/images/notes-en.webp)](.github/images/notes-en.webp)
 
 ## Install
 

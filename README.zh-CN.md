@@ -1,10 +1,18 @@
-# Recall
+<p align="center">
+  <img src="Sources/RecallDesignSystem/Resources/Recall.png" width="112" height="112" alt="Recall 应用图标">
+</p>
 
-[English](README.md) · 简体中文 · [MIT 许可证](LICENSE)
+<h1 align="center">Recall</h1>
+
+<p align="center">
+  <a href="README.md">English</a> · 简体中文 · <a href="https://github.com/joltzeal/recall/releases/latest">下载 macOS 版</a> · <a href="#界面预览">界面预览</a> · <a href="LICENSE">MIT 许可证</a>
+</p>
 
 Recall 是一款本地优先的 macOS 原生个人工作台，帮你接着上次的进度继续做项目。把 Mac 上的文件夹与待办、Markdown 笔记、文档和收藏关联起来，切换项目前记下做到哪了、下一步要做什么。
 
 下次按 **⌘K**，输入项目名、一段路径或笔记中的一句话，就能找回相关记录。打开项目后，可以回顾进度历史，把下一步转成待办，或在 Finder 中打开关联文件夹。
+
+![Recall 工作台展示今日日程、任务进度、近期项目、笔记和收藏](.github/images/dashboard-zh.webp)
 
 ## 功能
 
@@ -14,6 +22,18 @@ Recall 是一款本地优先的 macOS 原生个人工作台，帮你接着上次
 - **收藏**　保存网址、文字和文件，按项目、文件夹或标签整理，跨模块搜索资料。
 - **看板**　按需排列日程、世界时钟、番茄钟和习惯等组件。
 - **可选服务**　通过本机 Magpie 网关使用 AI 功能，按需安装凭据库和站点面板插件。
+
+## 界面预览
+
+以下截图来自示例项目「潮间带观察手册」。点击图片可查看原图。
+
+| 任务看板 | 甘特图 |
+| :---: | :---: |
+| [![按状态分列的插画和印刷任务](.github/images/kanban-zh.webp)](.github/images/kanban-zh.webp) | [![在时间线上查看野外观察和插画绘制的排期与进度](.github/images/timeline-zh.webp)](.github/images/timeline-zh.webp) |
+
+### Markdown 笔记
+
+[![带有标签、引文和下次出发前检查清单的北湾观察记录](.github/images/notes-zh.webp)](.github/images/notes-zh.webp)
 
 ## 安装
 
