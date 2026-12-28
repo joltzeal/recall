@@ -50,6 +50,7 @@ fi
 if [[ -n "${GITHUB_RUN_NUMBER:-}" ]]; then
   rtk plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$bundle/Info.plist"
 fi
+rtk install -m 644 LICENSE "$bundle/Resources/Recall-LICENSE.txt"
 rtk install -m 644 .build/checkouts/GRDB.swift/LICENSE "$bundle/Resources/GRDB-LICENSE.txt"
 rtk install -m 644 .build/checkouts/ShadKit/LICENSE "$bundle/Resources/ShadKit-LICENSE.txt"
 rtk codesign --force --sign - "$stage/Recall.app"

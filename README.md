@@ -1,8 +1,10 @@
 # Recall
 
-English · [简体中文](README.zh-CN.md)
+English · [简体中文](README.zh-CN.md) · [MIT License](LICENSE)
 
-Recall is a local-first personal workspace for macOS. Keep project notes, tasks, documents and saved links together. Open a project to see where you left off, what changed and what to do next.
+Recall is a native, local-first macOS app for picking up a project where you left off. Link a folder on your Mac to its tasks, Markdown notes, documents and bookmarks. Before switching projects, record what you finished and what to do next.
+
+When you return, press **⌘K** and search for a project name, part of a path or a phrase from your notes. Open the project to review its progress history, turn the next step into a task or jump back to the folder in Finder.
 
 ## Features
 
@@ -15,7 +17,9 @@ Recall is a local-first personal workspace for macOS. Keep project notes, tasks,
 
 ## Install
 
-Download the Apple silicon disk image and matching `.sha256` file from this repository’s **Releases** tab. Recall requires macOS 14 or later. In the download folder, verify the image using the matching checksum filename.
+Recall requires macOS 14 or later. For Apple silicon, download the disk image and matching `.sha256` file from [GitHub Releases](https://github.com/joltzeal/recall/releases). If a release is unavailable, [build from source](#build-from-source).
+
+Verify the image in the download folder.
 
 ```sh
 shasum -a 256 -c Recall-*.dmg.sha256
@@ -27,10 +31,12 @@ Open **Settings → General → Language and updates** to choose English, Simpli
 
 ## Getting started
 
-1. Create a project or drop a local folder into Projects.
-2. Add a task and schedule it for today. Capture notes or bookmarks from the menu bar.
-3. Open Inbox to assign unfiled records to projects. Search by title, content or tag.
-4. To install an optional plugin, open **Settings → Plugins → Add plugin file** and review the permissions. The repository includes [Credentials](plugins/credentials/Credentials.recallplugin) and [Sites](plugins/sites/Sites.recallplugin) manifests.
+1. Drag a local folder into **Projects** and add a task for today.
+2. Press **⌥⌘N** in any app while Recall is running. Write a note and save it with **⌘Return**. Use **Inbox** to assign unfiled items to a project.
+3. Open the project and choose **Log progress**. Fill in **Progress** and **Next step**, then save with **⌘Return**.
+4. The next time you open the project, click **+** beside the next step to create a task.
+
+To install an optional plugin, open **Settings → Plugins → Add plugin file** and review the permissions. The repository includes [Credentials](plugins/credentials/Credentials.recallplugin) and [Sites](plugins/sites/Sites.recallplugin) manifests.
 
 ## Data and network access
 

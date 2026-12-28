@@ -1,8 +1,10 @@
 # Recall
 
-[English](README.md) · 简体中文
+[English](README.md) · 简体中文 · [MIT 许可证](LICENSE)
 
-Recall 是一款本地优先的 macOS 个人工作台。项目笔记、待办、文档和收藏集中在一起。重新打开项目时，可以查看上次进度、最近变化和下一步安排。
+Recall 是一款本地优先的 macOS 原生个人工作台，帮你接着上次的进度继续做项目。把 Mac 上的文件夹与待办、Markdown 笔记、文档和收藏关联起来，切换项目前记下做到哪了、下一步要做什么。
+
+下次按 **⌘K**，输入项目名、一段路径或笔记中的一句话，就能找回相关记录。打开项目后，可以回顾进度历史，把下一步转成待办，或在 Finder 中打开关联文件夹。
 
 ## 功能
 
@@ -15,7 +17,9 @@ Recall 是一款本地优先的 macOS 个人工作台。项目笔记、待办、
 
 ## 安装
 
-从本仓库的 **Releases** 页面下载适用于 Apple 芯片的磁盘映像及配套的 `.sha256` 文件。系统要求为 macOS 14 或更高版本。在下载目录运行以下命令校验安装包。
+Recall 需要 macOS 14 或更高版本。使用 Apple 芯片的 Mac 可从 [GitHub Releases](https://github.com/joltzeal/recall/releases) 下载磁盘映像及配套的 `.sha256` 文件。暂无发行版时，可[从源码构建](#从源码构建)。
+
+在下载目录运行以下命令校验安装包。
 
 ```sh
 shasum -a 256 -c Recall-*.dmg.sha256
@@ -27,10 +31,12 @@ shasum -a 256 -c Recall-*.dmg.sha256
 
 ## 快速上手
 
-1. 创建项目，或把本地文件夹拖入项目页。
-2. 新建一条待办并安排到今天。通过菜单栏快速记录笔记或收藏。
-3. 在收集箱中把未归类记录分配给项目。按标题、正文或标签搜索。
-4. 需要扩展功能时，打开「设置 → 插件 → 添加插件文件」，核对权限并安装。仓库包含[凭据库](plugins/credentials/Credentials.recallplugin)和[站点面板](plugins/sites/Sites.recallplugin)清单。
+1. 把本地文件夹拖入「项目」，新建一条待办并安排到今天。
+2. Recall 运行时，在任意应用中按 **⌥⌘N** 快速记录，按 **⌘Return** 保存。在「收集箱」里把未归类的记录分配给项目。
+3. 打开项目，选择「记录进度」，填写「做到哪了」和「下一步」，按 **⌘Return** 保存。
+4. 下次打开项目时，点击「下一步」旁的 **+** 就能创建待办。
+
+需要扩展功能时，打开「设置 → 插件 → 添加插件文件」，核对权限并安装。仓库包含[凭据库](plugins/credentials/Credentials.recallplugin)和[站点面板](plugins/sites/Sites.recallplugin)清单。
 
 ## 数据与网络
 
