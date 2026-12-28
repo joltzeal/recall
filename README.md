@@ -46,7 +46,7 @@ Web retrieval, site monitoring, model requests and update checks use the network
 
 ## Build from source
 
-Use macOS with Xcode 26.4 or newer, Swift 6.3 or newer and Python 3. Open [Package.swift](Package.swift) in Xcode or run the following commands from the repository root. SwiftPM fetches the pinned dependencies on the first build.
+Use Xcode 27 with its bundled Swift toolchain and Python 3. Open [Package.swift](Package.swift) in Xcode or run the following commands from the repository root. SwiftPM fetches the pinned dependencies on the first build.
 
 ```sh
 swift package resolve

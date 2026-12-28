@@ -46,7 +46,7 @@ shasum -a 256 -c Recall-*.dmg.sha256
 
 ## 从源码构建
 
-在 macOS 上安装 Xcode 26.4 或更高版本、Swift 6.3 或更高版本，以及 Python 3。用 Xcode 打开 [Package.swift](Package.swift)，或在仓库根目录运行以下命令。SwiftPM 会在首次构建时下载锁定版本的依赖。
+安装 Xcode 27 和 Python 3，使用 Xcode 自带的 Swift 工具链。用 Xcode 打开 [Package.swift](Package.swift)，或在仓库根目录运行以下命令。SwiftPM 会在首次构建时下载锁定版本的依赖。
 
 ```sh
 swift package resolve
