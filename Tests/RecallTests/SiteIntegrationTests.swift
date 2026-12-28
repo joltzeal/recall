@@ -61,6 +61,10 @@ import RecallComposition
     item.remote = "https://archive.example.org"
     item.starred = true
     item = try await desk.service.save(item)
+    model.openSites(scope: .environment(group.id))
+    let monitor = try #require(model.sitePage)
+    await monitor.reload()
+    #expect(monitor.monitoring && monitor.scoped.map(\.id) == [item.id])
     await desk.reload()
     desk.show(.starred)
     desk.query = "档案"

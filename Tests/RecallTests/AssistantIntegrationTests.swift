@@ -14,6 +14,40 @@ private actor LocalAssistantModel: TextGeneration {
     }
 }
 
+@Test @MainActor func assistantDeletesCustomProfileAndCancelsRelatedWork() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appending(path: "assistant.sqlite")
+    let workspace = try Composition.assemble(Composition.builtins, file: file, embedding: nil)
+    let service = try #require(workspace.assistant)
+    let desk = AssistantDesk(workspace: workspace, service: service)
+    let profile = BotProfile(name: "观察员")
+    var book = BotBook()
+    let primary = try #require(book.bots.first)
+    book.bots.append(profile)
+    book.jobs.append(BotJob(id: profile.id, bot: profile.id, name: "观察员对话"))
+    var job = BotJob(bot: profile.id, name: "日报")
+    job.schedule = .daily
+    job.reminder = true
+    job.goal = "填写日报"
+    book.jobs.append(job)
+    try await desk.save(book)
+    desk.select(profile.id)
+    desk.quickJob = job.id
+    try await service.perform(.send(BotRun(job: profile.id, text: "整理资料")))
+    await #expect(throws: WorkspaceError.conflict) { try await desk.deleteProfile(profile, from: book) }
+    await #expect(throws: WorkspaceError.conflict) { try await desk.deleteProfile(primary, from: desk.snapshot.book) }
+    #expect(try await service.snapshot().next[job.id] != nil)
+    try await desk.deleteProfile(profile, from: desk.snapshot.book)
+    #expect(desk.selected == BotProfile.primary && desk.quickJob == nil)
+    let reopened = try Composition.assemble(Composition.builtins, file: file, embedding: nil)
+    let saved = try #require(reopened.assistant)
+    let state = try await saved.snapshot()
+    #expect(state.book.bots == [primary] && state.book.jobs.map(\.id) == [primary.id])
+    #expect(state.next[job.id] == nil && state.runs.isEmpty)
+    #expect(try await saved.history(job: profile.id, query: "", before: nil).first?.status == .cancelled)
+}
+
 @Test @MainActor func assistantAdoptionThroughWorkspace() async throws {
     let workspace = try Composition.assemble(Composition.builtins, file: nil, embedding: nil)
     let service = try #require(workspace.assistant)

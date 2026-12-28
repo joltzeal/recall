@@ -346,6 +346,16 @@ private let globalRelease = packages.appending(path: "NexusVault-0.12.0-arm64.re
     _ = try await host.invoke(plugin, action: #require(login.submit),
                               input: ["email": "test@example.org", "password": "sample"], bookmark: nil)
     let cache = PluginPageCache()
+    let dashboard = try await DashboardVaults.fetch(plugin, from: host)
+    let vault = try #require(dashboard.page.folders.first)
+    #expect(vault.action == "spaces" && vault.title == "开发资料")
+    let resource = try #require(dashboard.recent?.actions.first)
+    #expect(resource.action == "detail" && resource.title == "Swift 中文资料")
+    cache.store(dashboard, revision: plugin.revision)
+    #expect(cache.dashboardParent(of: vault, revision: plugin.revision)?.action.action == "overview")
+    #expect(cache.dashboardParent(of: resource, revision: UUID()) == nil)
+    let detail = try await invoke(vault)
+    #expect(detail.title == vault.title && !detail.filters.isEmpty)
     for (tab, title) in [("overview", "开发资料"), ("shared", "共享资料")] {
         let command = PluginAction(tab)
         let wall = try await invoke(command)

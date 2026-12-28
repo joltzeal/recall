@@ -1422,7 +1422,15 @@
 "摘要" = "Summary";
 "摘要…" = "Summary…";
 "摘要、标签和属性 · %@" = "Summary, tags and properties · %@";
-"摘要生成后，将本条和最多 8 条已授权的候选摘要交给决策模型，按共同主题归类。" = "After summarizing, send this summary and up to 8 authorized candidates to the decision model to group by topic.";
+"删除助手…" = "Delete assistant…";
+"删除助手？" = "Delete assistant?";
+"删除助手" = "Delete assistant";
+"将删除「%@」的指令、记忆和所属任务，停止运行与通知。历史记录保留在本机。" = "This deletes the instructions, memory, and tasks for “%@” and stops its runs and notifications. History stays on this Mac.";
+"请更新插件以查看资源库。" = "Update the plugin to view your vaults.";
+"开启时整理已有授权摘要，之后自动整理新摘要。每次将一条摘要和最多 8 条候选摘要交给决策模型判断共同主题。" = "Organize authorized summaries when enabled and new summaries as they arrive. The decision model compares each summary with up to 8 candidates to find shared topics.";
+"已有 %@ 条授权摘要，至少需要 2 条。" = "Authorized summaries: %@. At least 2 are required.";
+"保存到收藏" = "Save to Bookmarks";
+"保存到笔记" = "Save to Notes";
 "摘要：" = "Summary: ";
 "撤销" = "Undo";
 "撤销上次整理" = "Undo last organization";

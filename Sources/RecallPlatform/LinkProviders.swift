@@ -221,10 +221,15 @@ public struct WebProvider: ContentProvider {
             .filter { !$0.isEmpty }.joined(separator: "\n") ?? ""
         let recognized = WebResource.identify(resolved)
         let browserOnly = repository == nil && title.isEmpty && body.isEmpty && summary.isEmpty
+        let scripted = repository == nil && recognized.isWebPage && WebResource.identify(url).isWebPage &&
+            discarded.contains(where: Self.isAppScript)
+        let mount = "//body//*[@id='app' or @id='root' or @id='__next' or @id='__nuxt']"
+        let appShell = try scripted && !document.nodes(forXPath: mount).isEmpty
+        let inlineScript = scripted && discarded.contains {
+            Self.isAppScript($0) && ($0 as? XMLElement)?.attribute(forName: "src") == nil
+        }
         if browserOnly {
-            let mount = "//body//*[@id='app' or @id='root' or @id='__next' or @id='__nuxt']"
-            guard recognized.isWebPage, WebResource.identify(url).isWebPage,
-                  discarded.contains(where: Self.isAppScript), try !document.nodes(forXPath: mount).isEmpty else {
+            guard appShell else {
                 throw WorkspaceError.invalid(L10n.text("网页没有可读取的标题、简介或正文。"))
             }
         }
@@ -259,7 +264,9 @@ public struct WebProvider: ContentProvider {
             throw WorkspaceError.invalid(L10n.text("未获取到公众号正文，请检查链接是否公开。"))
         }
         let (image, cover) = await artwork(for: kind, candidates: candidates, baseURL: resolved,
-                                           html: usePage ? originalHTML : nil)
+                                           html: repository == nil ? originalHTML : nil, scripted: scripted,
+                                           shell: scripted && (body.isEmpty || (appShell && body.count < 160)),
+                                           inlineScript: inlineScript)
         try Task.checkCancellation()
         if let repository {
             return SourceMaterial(title: repository, description: RepositoryContent.description(summary, path: repository),
@@ -290,17 +297,21 @@ public struct WebProvider: ContentProvider {
     }
 
     private func artwork(for kind: WebResource, candidates: [URL], baseURL: URL,
-                         html: String?) async -> (URL?, CollectionPreview?) {
+                         html: String?, scripted: Bool, shell: Bool, inlineScript: Bool) async -> (URL?, CollectionPreview?) {
         guard previews else { return (candidates.first, nil) }
         let desktopFirst = kind == .website || kind == .documentation
-        if desktopFirst, let html, let snapshot = await PageSnapshot.render(html, baseURL: baseURL, client: client) {
-            return (nil, snapshot)
-        }
-        if let result = await client.firstThumbnail(candidates, forWebCover: true) {
+        if !desktopFirst, let result = await client.firstThumbnail(candidates, forWebCover: true) {
             return (result.url, result.preview)
         }
-        if !desktopFirst, let html, let snapshot = await PageSnapshot.render(html, baseURL: baseURL, client: client) {
+        if let html, !shell, let snapshot = await PageSnapshot.render(html, baseURL: baseURL, client: client, scripted: scripted) {
             return (nil, snapshot)
+        }
+        if let html, scripted, let snapshot = await PageSnapshot.render(html, baseURL: baseURL, client: client,
+                                                                        dynamic: true, inlineScript: inlineScript) {
+            return (nil, snapshot)
+        }
+        if desktopFirst, let result = await client.firstThumbnail(candidates, forWebCover: true) {
+            return (result.url, result.preview)
         }
         return (nil, nil)
     }

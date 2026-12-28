@@ -63,7 +63,7 @@ extension WorkspaceRecord {
     }
 
     var folderTopics: [String] {
-        ["webTopics", "insightTags"].compactMap { values[$0] }
+        ["webTopics", "insightTags", "webTech"].compactMap { values[$0] }
             .flatMap { $0.components(separatedBy: " · ") }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { (2...24).contains($0.count) && !$0.contains(where: \.isNewline) && !SmartFolder.key($0).isEmpty }
@@ -76,6 +76,7 @@ struct FolderCandidate {
     let revision: Int
     let summary: String
     let topics: [String]
+    let topicKeys: Set<String>
     let terms: Set<String>
 
     init?(_ row: WorkspaceRecord, policy: CollectionAI.Settings) {
@@ -84,6 +85,7 @@ struct FolderCandidate {
         key = row.id.key
         revision = row.revision
         topics = row.folderTopics
+        topicKeys = Set(topics.map(SmartFolder.key))
         terms = WebRanking.terms(([summary] + topics).joined(separator: " "))
     }
 }
@@ -96,18 +98,22 @@ struct FolderProposal {
 
     init?(source: FolderCandidate, rows: [FolderCandidate], folders: [SmartFolder]) {
         let ranked = rows.filter { $0.key != source.key }.map { row in
-            (item: row, score: row.terms.intersection(source.terms).count)
-        }.sorted { $0.score > $1.score }.prefix(8)
+            (item: row, shared: row.topicKeys.intersection(source.topicKeys).count,
+             score: row.terms.intersection(source.terms).count)
+        }.sorted {
+            if $0.shared != $1.shared { return $0.shared > $1.shared }
+            return $0.score > $1.score
+        }.prefix(8)
         guard !ranked.isEmpty else { return nil }
         candidates = ranked.map(\.item)
-        let nearby = Set(ranked.map(\.item.key))
+        let nearby = Set(ranked.filter { $0.shared > 0 || $0.score > 0 }.map(\.item.key))
         let closest = folders.filter { !$0.members.isDisjoint(with: nearby) }
             .max { $0.members.intersection(nearby).count < $1.members.intersection(nearby).count }
         preferred = closest?.name
         let otherTopics = ranked.flatMap { $0.item.topics }
         let known = Set(otherTopics.map(SmartFolder.key))
         let shared = source.topics.filter { known.contains(SmartFolder.key($0)) }
-        let options = [preferred, source.topics.first, shared.first, otherTopics.first].compactMap { $0 }
+        let options = [shared.first, preferred, source.topics.first, otherTopics.first].compactMap { $0 }
         var seen = Set<String>()
         let names = (options + source.topics).filter { seen.insert(SmartFolder.key($0)).inserted }.prefix(2)
         guard !names.isEmpty else { return nil }

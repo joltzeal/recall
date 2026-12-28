@@ -37,6 +37,17 @@
         </dict>
     </array>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict><key>default</key><string>Add to Recall Notes</string></dict>
+            <key>NSMessage</key><string>addSelectionToRecall</string>
+            <key>NSPortName</key><string>Recall</string>
+            <key>NSSendTypes</key><array><string>public.utf8-plain-text</string></array>
+            <key>NSRequiredContext</key><dict/>
+        </dict>
+    </array>
     <key>NSLocalNetworkUsageDescription</key><string>Check availability and response times for local sites you enable in the Sites panel.</string>
     <key>NSAppTransportSecurity</key>
     <dict>

@@ -499,7 +499,16 @@ private let dynamicShop = """
 <body><div id="app"><div class="loading"><div></div></div></div></body></html>
 """
 
-@Test func webCaptureDynamicShopRetryKeepsBrowserTitleAcrossRestart() async throws {
+private func renderedWeb(_ workspace: Workspace, _ id: RecordID) async throws -> WorkspaceRecord {
+    let changes = await workspace.reading.changes()
+    if let row = try await workspace.collectionReader?.records(keys: [id.key]).first, !row.needsWebWork { return row }
+    for await change in changes where change.id == id {
+        if change.state == .finished || change.state == .failed { break }
+    }
+    return try #require(try await workspace.collectionReader?.records(keys: [id.key]).first)
+}
+
+@Test(.timeLimit(.minutes(1))) func webCaptureDynamicShopRetryKeepsBrowserTitleAcrossRestart() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let file = directory.appending(path: "test.sqlite")
@@ -522,7 +531,7 @@ private let dynamicShop = """
     }, previews: true)
     let workspace = try webSpace(file: file, ai: writer, provider: provider)
     try await workspace.processWeb(failed, analyze: false, refresh: true)
-    let row = try await completedWeb(workspace, failed.id)
+    let row = try await renderedWeb(workspace, failed.id)
     #expect(row.webFailureStage == nil && row.values["webFailedAt"] == nil && row.values["webFailedJob"] == nil)
     #expect(row.values["url"] == address && row.values["sourceURL"] == address)
     #expect(row.title == "云杉店铺" && row.values["sourceTitle"] == nil && row.values["sourceText"] == nil)
@@ -535,13 +544,44 @@ private let dynamicShop = """
     let loaded = try #require(try await restarted.search("云杉店铺").first)
     #expect(loaded.id == failed.id && loaded.requiresBrowser && !loaded.needsWebWork)
     try await restarted.processWeb(loaded, analyze: true)
-    let skipped = try await completedWeb(restarted, loaded.id)
+    let skipped = try await renderedWeb(restarted, loaded.id)
     #expect(skipped.webFailureStage == nil && skipped.values["insight"] == nil)
     #expect(await writer.calls == 0)
-    #expect(await requests.paths == ["/shop/S761735", "/shop/S761735"])
+    let paths = await requests.paths
+    #expect(paths.filter { $0 == "/shop/S761735" }.count == 2)
+    #expect(Set(paths).isSubset(of: ["/shop/S761735", "/app.css", "/app.js"]))
 }
 
-@Test func webCaptureDynamicPageUsesSocialCoverAndRecoversOnRefresh() async throws {
+@Test @MainActor func webCaptureDynamicPageWaitsForDelayedContentAndIgnoresPrivateAssets() async throws {
+    _ = NSApplication.shared
+    let requests = WebRequests()
+    let script = """
+    setTimeout(() => {
+      document.body.style = "margin:0;background:blue";
+      document.querySelector('#app').style = "height:100vh;width:50vw;background:red";
+      document.querySelector('#app').innerHTML = '<img src="https://127.0.0.1/private.png">';
+    }, 1250);
+    """
+    let reader = PublicReader { url, _ in
+        await requests.record(url)
+        switch url.path {
+        case "/shop": return PublicResponse(status: 200, data: Data(dynamicShop.utf8), mime: "text/html")
+        case "/app.js": return PublicResponse(status: 200, data: Data(script.utf8), mime: "text/javascript")
+        case "/app.css": return PublicResponse(status: 200, data: Data("body{margin:0}".utf8), mime: "text/css")
+        default: throw WorkspaceError.unavailable
+        }
+    }
+    let page = try await WebProvider(client: reader, previews: true).read(#require(URL(string: "https://example.org/shop")))
+    #expect(Set(await requests.paths) == ["/shop", "/app.js", "/app.css"])
+    let preview = try #require(page.preview)
+    let bitmap = try #require(NSBitmapImageRep(data: preview.data))
+    let left = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 4, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+    let right = try #require(bitmap.colorAt(x: 3 * bitmap.pixelsWide / 4, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+    #expect(left.redComponent > 0.9 && left.blueComponent < 0.1)
+    #expect(right.blueComponent > 0.9 && right.redComponent < 0.1)
+}
+
+@Test(.timeLimit(.minutes(1))) func webCaptureDynamicPageUsesSocialCoverAndRecoversOnRefresh() async throws {
     let requests = WebRequests()
     let writer = WebWriter()
     let image = try webCoverPNG(width: 600, height: 300)
@@ -564,16 +604,16 @@ private let dynamicShop = """
     }, previews: true)
     let workspace = try webSpace(ai: writer, provider: provider)
     let draft = try await workspace.collectionDraft(.text("https://example.org/shop"))
-    let first = try await completedWeb(workspace, workspace.save(draft).id)
+    let first = try await renderedWeb(workspace, workspace.save(draft).id)
     #expect(first.title == "example.org" && first.requiresBrowser && first.webFailureStage == nil)
     #expect(first.values["sourceImage"] == "https://example.org/cover.png")
     let cover = try #require(try await workspace.collectionReader?.preview(for: first.id))
     #expect(await writer.calls == 0)
     try await workspace.processWeb(first, analyze: true, refresh: true)
-    let analyzed = try await completedWeb(workspace, first.id)
+    let analyzed = try await renderedWeb(workspace, first.id)
     #expect(!analyzed.requiresBrowser && analyzed.title == "公开标题" && analyzed.values["insight"] != nil)
     try await workspace.processWeb(analyzed, analyze: true, refresh: true)
-    let refreshed = try await completedWeb(workspace, first.id)
+    let refreshed = try await renderedWeb(workspace, first.id)
     #expect(refreshed.requiresBrowser && refreshed.webFailureStage == nil)
     #expect(refreshed.title == analyzed.title && refreshed.values["insight"] == analyzed.values["insight"])
     #expect(try await workspace.collectionReader?.preview(for: first.id) == cover)

@@ -4,6 +4,8 @@ import Foundation
 import RecallComposition
 import RecallContracts
 @testable import RecallPlatform
+@testable import RecallDesignSystem
+@testable import RecallShell
 import Testing
 
 private func redPNG() throws -> Data {
@@ -15,6 +17,32 @@ private func redPNG() throws -> Data {
     context.fill(CGRect(x: 0, y: 0, width: 1500, height: 300))
     let image = try #require(context.makeImage())
     return try #require(CollectionThumbnail.encode(image)?.data)
+}
+
+@Test @MainActor func globalScreenshotSavesToBothDestinationsAndSelectionStaysText() async throws {
+    _ = NSApplication.shared
+    let w = try Composition.assemble(Composition.builtins, file: nil, embedding: nil)
+    let png = try redPNG()
+    let capture = ScreenshotCapture(workspace: w, image: png) { _ in }
+    let note = try await w.save(capture.draft(for: .notes))
+    let key = try #require(note.imageID)
+    #expect(try await w.noteArchive?.image(for: note.id, key: key) == png)
+    let bookmark = try await w.save(capture.draft(for: .bookmarks))
+    #expect(bookmark.collectionKind == .image)
+    #expect(try await w.collectionReader?.preview(for: bookmark.id) != nil)
+    #expect(ShortcutAction.screenshot.global && ShortcutAction.screenshot.key != nil)
+    let service = RecallApplicationDelegate()
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let text = "选中文本\nhttps://example.org"
+    board.setString(text, forType: .string)
+    var failure: NSString?
+    service.addSelectionToRecall(board, userData: nil, error: &failure)
+    var received = [String]()
+    service.receiveSelection = { received.append($0) }
+    #expect(received == [text] && failure == nil)
+    let selection = try await w.save(w.capture(received[0], kind: .notes))
+    #expect(selection.values["body"] == text)
 }
 
 private struct SyntheticRecognition: CollectionMediaAnalyzing {

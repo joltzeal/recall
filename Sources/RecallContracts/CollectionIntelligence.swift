@@ -86,6 +86,20 @@ package actor CollectionIntelligence {
         start(including: failed)
     }
 
+    package func organizeHistory() async {
+        let policy = settings.settings
+        guard let store, decision != nil, policy.smartFolders else { return }
+        do {
+            let rows = try await store.list(query: "")
+            let keys = Set(rows.filter { $0.folderSummary(policy) != nil }.map(\.id.key))
+            guard keys.count >= 2, settings.settings == policy else { return }
+            start(including: keys)
+        } catch {
+            status.failed = true
+            notify()
+        }
+    }
+
     package func waitUntilIdle() async {
         while let worker { await worker.value }
     }

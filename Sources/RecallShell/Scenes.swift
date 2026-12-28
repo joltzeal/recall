@@ -56,6 +56,7 @@ public struct RecallScenes: Scene {
             .onAppear {
                 application.openWindow = { [openWindow] in openWindow(id: "main") }
                 session.openWorkspace = application.showWorkspace
+                application.receiveSelection = session.receiveSelection
                 session.startSession(using: start)
             }
             .onChange(of: shortcuts) { _, updated in session.installShortcut(updated) }
@@ -110,6 +111,8 @@ public struct RecallScenes: Scene {
                 session.capture(compact: true)
             },
             Item(L10n.text("快速记录"), "SquarePen", hint: session.shortcutAvailable ? shortcuts[.capture].hint : nil) { session.capture() },
+            Item(L10n.text("截取屏幕区域…"), "viewfinder", hint: session.screenshotAvailable ? shortcuts[.screenshot].hint : nil,
+                 perform: session.screenshot),
             Item(L10n.text("临时笔记"), "note.text", hint: session.temporaryNoteAvailable ? shortcuts[.temporaryNote].hint : nil,
                  perform: session.showTemporaryNote),
             Item(L10n.text("收藏当前网页"), "Bookmark", hint: session.browserAvailable ? shortcuts[.browser].hint : nil,

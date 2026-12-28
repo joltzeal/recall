@@ -62,6 +62,11 @@ class FloatingPanel: NSPanel {
 
 @MainActor
 final class CapturePanel: FloatingPanel {
+    init(workspace: Workspace, screenshot: Data, finish: @escaping (Bool) -> Void) {
+        super.init(title: L10n.text("截图"), size: CGSize(width: 480, height: 320))
+        host(ScreenshotCapture(workspace: workspace, image: screenshot, finish: finish))
+    }
+
     init(desk: AssistantDesk, dismiss: @escaping () -> Void) {
         super.init(title: L10n.text("Recall · 快捷交办"), size: CGSize(width: 620, height: 190))
         host(QuickAssistant(desk: desk, dismiss: dismiss))

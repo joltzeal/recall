@@ -69,6 +69,12 @@ struct AssistantMenu: View {
             }.recallContextMenu {
                 RecallButton(L10n.text("任务设置")) { desk.sheet = .job(job) }
                 RecallButton(job.paused ? L10n.text("恢复") : L10n.text("暂停")) { desk.setPaused(job) }
+                if job.id == job.bot, job.bot != BotProfile.primary,
+                   let profile = desk.snapshot.book.bots.first(where: { $0.id == job.bot }) {
+                    RecallButton(L10n.text("删除助手…"), role: .destructive) {
+                        desk.pendingDeletion = (profile, desk.snapshot.book)
+                    }
+                }
             }
         }
     }
@@ -118,16 +124,16 @@ struct AssistantView: View {
                         clearSearch()
                     }.id(desk.job.id)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: AssistantTheme.conversationWidth)
                 .padding(.horizontal, metrics.inset)
                 .frame(maxHeight: .infinity)
             } else {
-                thread
+                thread.frame(maxWidth: desk.page == .chat ? AssistantTheme.conversationWidth + 2 * metrics.inset : .infinity)
                 if desk.page == .chat {
                     BotComposer(desk: desk, input: desk.input, job: desk.job, compact: false) {
                         desk.focusRun = nil
                         clearSearch()
-                    }.id(desk.job.id).frame(maxWidth: .infinity)
+                    }.id(desk.job.id).frame(maxWidth: AssistantTheme.conversationWidth)
                         .padding(.horizontal, metrics.inset).padding(.vertical, metrics.short ? 9 : 18)
                 }
             }
@@ -135,6 +141,20 @@ struct AssistantView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: desk.selected) { searching = false }
         .task { await desk.reload() }
+        .recallConfirmation(L10n.text("删除助手？"), isPresented: Binding(
+            get: { desk.pendingDeletion != nil },
+            set: { if !$0 { desk.pendingDeletion = nil } }
+        ), presenting: desk.pendingDeletion) { target in
+            RecallButton(L10n.text("取消"), role: .cancel) {}
+            RecallButton(L10n.text("删除助手"), role: .destructive) {
+                Task {
+                    do { try await desk.deleteProfile(target.profile, from: target.book) }
+                    catch { desk.issue = error.localizedDescription }
+                }
+            }
+        } message: { target in
+            Text(L10n.text("将删除「%@」的指令、记忆和所属任务，停止运行与通知。历史记录保留在本机。", target.profile.name))
+        }
         .recallSheet(item: $desk.sheet) { panel in
             AssistantSheet(desk: desk, panel: panel, refresh: refresh)
         }
@@ -173,6 +193,11 @@ struct AssistantView: View {
                 RecallButton(L10n.text("新对话")) { desk.newChat() }
                 RecallButton(L10n.text("新建持续任务")) { desk.sheet = .job(BotJob(bot: desk.job.bot)) }
                 RecallButton(L10n.text("助手与记忆")) { desk.sheet = .profile(desk.bot) }
+                if !overview && desk.bot.id != BotProfile.primary {
+                    RecallButton(L10n.text("删除助手…"), role: .destructive) {
+                        desk.pendingDeletion = (desk.bot, desk.snapshot.book)
+                    }
+                }
                 if !desk.composingNew {
                     RecallButton(desk.job.paused ? L10n.text("恢复任务") : L10n.text("暂停任务")) { desk.setPaused(desk.job) }
                 }

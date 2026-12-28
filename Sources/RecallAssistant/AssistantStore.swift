@@ -104,6 +104,14 @@ struct AssistantStore: Sendable {
         }
         for job in old.jobs where !updated.jobs.contains(where: { $0.id == job.id }) {
             try cancelActive(db, job: job.id)
+            let pending = try read(db, "WHERE job=? AND (unread=1 OR notify IS NOT NULL OR remote_id IS NOT NULL)",
+                                   [job.id.uuidString])
+            for var run in pending {
+                run.read = true
+                run.notifyAt = nil
+                run.telegramMessage = nil
+                try update(run, db)
+            }
             try db.execute(sql: "DELETE FROM assistant_schedule WHERE job=?", arguments: [job.id.uuidString])
         }
     }

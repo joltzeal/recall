@@ -1,6 +1,65 @@
 import SwiftUI
 import RecallContracts
 
+package struct ScreenshotCapture: View {
+    let workspace: Workspace
+    let image: Data
+    let finish: (Bool) -> Void
+    @State private var saving = false
+    @State private var failure: String?
+
+    package init(workspace: Workspace, image: Data, finish: @escaping (Bool) -> Void) {
+        self.workspace = workspace
+        self.image = image
+        self.finish = finish
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: ControlMetrics.panelInset) {
+            if let preview = NSImage(data: image) {
+                Image(nsImage: preview).resizable().scaledToFit()
+                    .frame(width: ControlMetrics.screenshotWidth, height: ControlMetrics.screenshotHeight)
+            }
+            if let failure { Text(failure).foregroundStyle(Palette.warning) }
+            HStack {
+                RecallButton(L10n.text("取消")) { finish(false) }.buttonStyle(Pill()).recallShortcut(.cancel)
+                Spacer()
+                if saving { RecallLoading(L10n.text("正在保存")) }
+                RecallButton(L10n.text("保存到收藏")) { save(.bookmarks) }.buttonStyle(Pill())
+                RecallButton(L10n.text("保存到笔记")) { save(.notes) }.buttonStyle(PrimaryButton()).recallShortcut(.submit)
+            }
+        }
+        .frame(width: ControlMetrics.screenshotWidth)
+        .padding(ControlMetrics.panelInset).disabled(saving)
+        .floatingPanelSurface().recallAppearance()
+    }
+
+    func draft(for destination: FeatureLayout) async throws -> Draft {
+        if destination == .bookmarks {
+            return try await workspace.collectionDraft(.data(image, name: L10n.text("截图") + ".png"))
+        }
+        guard destination == .notes, var note = workspace.feature(.notes)?.draft() else {
+            throw WorkspaceError.unavailable
+        }
+        note.image = image
+        return note
+    }
+
+    private func save(_ destination: FeatureLayout) {
+        guard !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                _ = try await workspace.save(draft(for: destination))
+                finish(true)
+            } catch {
+                failure = (error as? WorkspaceError)?.errorDescription ?? L10n.text("保存失败，请重试。")
+            }
+        }
+    }
+}
+
 struct QuickCaptureInput {
     var text = ""
     var selection: FeatureLayout?

@@ -234,6 +234,7 @@ struct ShortcutSettings: View {
             ShortcutSetting(L10n.text("快速记录"), .capture, available: shortcutAvailable)
             ShortcutSetting(L10n.text("临时笔记"), .temporaryNote, available: temporaryNoteShortcutAvailable)
             ShortcutSetting(L10n.text("收集选文或剪贴板"), .clip, available: clipAvailable)
+            ShortcutSetting(L10n.text("截取屏幕区域…"), .screenshot)
             ShortcutSetting(L10n.text("随手记"), .quick)
             ShortcutSetting(L10n.text("收藏当前网页"), .browser)
             if hasAssistant { ShortcutSetting(L10n.text("快捷交办"), .delegate) }

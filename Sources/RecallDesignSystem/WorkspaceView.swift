@@ -253,7 +253,7 @@ final class Workbench {
         return credentialPage == nil ? pluginPage?.plugin.id : VaultDesk.pluginID
     }
 
-    func openSites() {
+    func openSites(scope: SiteDesk.Scope = .all) {
         guard let sites, !busy, overlay == nil, collectionPanel == nil else { return }
         leaveNote {
             self.initial = false
@@ -262,7 +262,10 @@ final class Workbench {
             self.assistantDesk?.visible = false
             self.credentialPage = nil
             self.pluginPage = nil
-            self.sitePage = SiteDesk(service: sites)
+            let desk = SiteDesk(service: sites)
+            desk.show(scope)
+            desk.monitoring = scope != .all
+            self.sitePage = desk
         }
     }
 
@@ -303,7 +306,7 @@ final class Workbench {
     private(set) var pluginLibrary = [InstalledPlugin]()
     private(set) var pluginLoadFailure: String?
     var installedPlugins: [InstalledPlugin] { pluginLibrary.filter(\.enabled) }
-    private var sites: (any SiteServing)?
+    private(set) var sites: (any SiteServing)?
     private weak var vaultDesk: VaultDesk?
     private let activatePlugins: PluginActivation?
 

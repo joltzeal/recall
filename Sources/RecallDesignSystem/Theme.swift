@@ -284,6 +284,7 @@ enum SiteTheme {
 }
 
 enum AssistantTheme {
+    static let conversationWidth: CGFloat = 760
     static let diffHeight: CGFloat = 144
     static let attachmentHeight: CGFloat = 46
     static let theme: ShadcnTheme = {
@@ -630,6 +631,8 @@ enum ControlMetrics {
     static let navIcon: CGFloat = 15
     static let navPadding: CGFloat = 11
     static let navGap: CGFloat = 10
+    static let screenshotWidth: CGFloat = 448
+    static let screenshotHeight: CGFloat = 260
     static let disclosureWidth: CGFloat = 32
     static let popoverInset: CGFloat = 12
     static let popoverWidth: CGFloat = 304

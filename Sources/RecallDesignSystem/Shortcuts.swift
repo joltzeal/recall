@@ -3,14 +3,16 @@ import SwiftUI
 package enum ShortcutAction: UInt32, CaseIterable, Sendable {
     case capture = 1, clip, quick, delegate, browser, credentials, newCredential, workspace, temporaryNote
     case search, sidebar, submit, settings, cancel
+    case screenshot
 
-    var global: Bool { rawValue <= Self.temporaryNote.rawValue }
+    var global: Bool { rawValue <= Self.temporaryNote.rawValue || self == .screenshot }
 
     package var standard: ShortcutCombo {
         switch self {
         case .workspace: .init("⌥⌘", "R")
         case .capture: .init("⌥⌘", "N")
         case .temporaryNote: .init("⌥⇧⌘", "N")
+        case .screenshot: .init("⌥⌘", "4")
         case .clip: .init("⌥⌘", "V")
         case .quick: .init("⌥", "Space")
         case .delegate: .init("⌥⌘", "J")
@@ -101,6 +103,10 @@ package struct ShortcutMap: RawRepresentable, Equatable, Sendable {
     package init?(rawValue: String) {
         guard let values = try? JSONDecoder().decode([String: ShortcutCombo].self, from: Data(rawValue.utf8)) else { return nil }
         overrides = values
+        let key = String(ShortcutAction.screenshot.rawValue)
+        if values[key] == nil && values.values.contains(ShortcutAction.screenshot.standard) {
+            overrides[key] = ShortcutCombo(ShortcutAction.screenshot.standard.symbols, "")
+        }
     }
 
     package var rawValue: String {

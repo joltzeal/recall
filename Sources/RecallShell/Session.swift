@@ -156,6 +156,13 @@ final class Session {
     private(set) var failure: String?
     var quickEntry = false
     private(set) var clipAvailable = false
+    private(set) var screenshotAvailable = false
+    @ObservationIgnored private lazy var screenshotShortcut = GlobalShortcut(.screenshot) { [weak self] in
+        self?.screenshot()
+    }
+    @ObservationIgnored private var capturing = false
+    @ObservationIgnored private var screenshotPanel: CapturePanel?
+    @ObservationIgnored private var selectedTexts = [String]()
     private(set) var browserAvailable = false
     @ObservationIgnored private lazy var browserShortcut = GlobalShortcut(.browser) { [weak self] in self?.bookmarkPage() }
     private(set) var quickAvailable = false
@@ -197,7 +204,8 @@ final class Session {
     var unavailableShortcuts: Set<ShortcutAction> {
         var states: [ShortcutAction: Bool] = [
             .workspace: workspaceShortcutAvailable, .capture: shortcutAvailable, .quick: quickAvailable,
-            .clip: clipAvailable, .temporaryNote: temporaryNoteAvailable, .browser: browserAvailable
+            .clip: clipAvailable, .temporaryNote: temporaryNoteAvailable, .browser: browserAvailable,
+            .screenshot: screenshotAvailable
         ]
         if desk != nil { states[.delegate] = delegateAvailable }
         if credentials != nil {
@@ -212,7 +220,7 @@ final class Session {
     func installShortcut(_ updated: ShortcutMap? = nil) {
         if let updated {
             // Release changed combinations first so reset can swap two bindings.
-            let keys = [workspaceShortcut, shortcut, temporaryNoteShortcut, quick, clipShortcut,
+            let keys = [workspaceShortcut, shortcut, temporaryNoteShortcut, quick, clipShortcut, screenshotShortcut,
                         delegateKey, browserShortcut, credentialsShortcut, newCredentialShortcut]
             for key in keys where updated[key.command] != shortcuts[key.command] {
                 key.unregister()
@@ -224,6 +232,7 @@ final class Session {
         temporaryNoteAvailable = temporaryNoteShortcut.register(shortcuts)
         quickAvailable = quick.register(shortcuts)
         clipAvailable = clipShortcut.register(shortcuts)
+        screenshotAvailable = screenshotShortcut.register(shortcuts)
         if desk != nil { delegateAvailable = delegateKey.register(shortcuts) }
         browserAvailable = browserShortcut.register(shortcuts)
         if credentials != nil { configureCredentials(enabled: true) }
@@ -251,6 +260,41 @@ final class Session {
         } catch {
             capture(initial: workspace.feature(.bookmarks)?.draft(), message: error.localizedDescription)
         }
+    }
+
+    func screenshot() {
+        if let screenshotPanel { screenshotPanel.present(); return }
+        guard !capturing, let workspace, let recognition = workspace.recognition else { return }
+        capturing = true
+        Task { [self] in
+            defer { capturing = false }
+            do {
+                guard let image = try await recognition.captureRegion() else { return }
+                screenshotPanel = CapturePanel(workspace: workspace, screenshot: image) { [weak self] saved in
+                    guard let self else { return }
+                    if saved { self.externalChange += 1 }
+                    self.screenshotPanel?.orderOut(nil)
+                    self.screenshotPanel = nil
+                }
+                screenshotPanel?.present()
+            } catch {
+                showWebMessage(L10n.text("截图失败，请重试。"))
+                openWorkspace?()
+            }
+        }
+    }
+
+    func receiveSelection(_ text: String) {
+        selectedTexts.append(text)
+        presentSelection()
+    }
+
+    private func presentSelection() {
+        guard let workspace, let text = selectedTexts.first else { return }
+        if let panel { panel.present(); return }
+        guard let note = try? workspace.capture(text, kind: .notes) else { return }
+        selectedTexts.removeFirst()
+        capture(initial: note)
     }
 
     func clip() {
@@ -294,6 +338,7 @@ final class Session {
         panel?.orderOut(nil)
         panel = nil
         credentialCapture.clear()
+        presentSelection()
     }
 
     // Loading and notification listeners belong to the session even if the
@@ -324,6 +369,7 @@ final class Session {
         defer { loading = false }
         do {
             workspace = try await start()
+            presentSelection()
             for url in pendingLinks { receive(url) }
             pendingLinks.removeAll()
         } catch {

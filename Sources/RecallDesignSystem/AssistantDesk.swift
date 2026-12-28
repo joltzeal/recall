@@ -36,6 +36,7 @@ public final class AssistantDesk {
         page = .inbox
     }
     var sheet: Panel?
+    var pendingDeletion: (profile: BotProfile, book: BotBook)?
     var filter = ""
     var query = ""
     var history = [BotRun]()
@@ -122,7 +123,13 @@ public final class AssistantDesk {
             progress = progress.filter { active.contains($0.key) }
             activities = activities.filter { active.contains($0.key) }
             settingsChanged?(state)
-            if !composingNew && !jobs.contains(where: { $0.id == selected }) { selected = BotProfile.primary }
+            if !composingNew && !jobs.contains(where: { $0.id == selected }) {
+                selected = BotProfile.primary
+                query = ""
+                focusRun = nil
+                history = []
+            }
+            if let quickJob, !jobs.contains(where: { $0.id == quickJob }) { self.quickJob = nil }
             if visible { await load() }
         } catch { issue = L10n.text("无法读取助手工作记录。") }
     }
@@ -227,6 +234,20 @@ public final class AssistantDesk {
         guard let index = book.jobs.firstIndex(of: job) else { return }
         book.jobs[index].paused.toggle()
         perform(.save(book, token: nil))
+    }
+
+    func deleteProfile(_ profile: BotProfile, from original: BotBook) async throws {
+        guard profile.id != BotProfile.primary, original.bots.contains(profile) else {
+            throw WorkspaceError.conflict
+        }
+        var book = original
+        book.bots.removeAll { $0.id == profile.id }
+        book.jobs.removeAll { $0.bot == profile.id }
+        try await save(book)
+        for job in original.jobs where job.bot == profile.id {
+            inputs[job.id] = nil
+            quickInputs[job.id] = nil
+        }
     }
 
     enum Destination: String, CaseIterable {

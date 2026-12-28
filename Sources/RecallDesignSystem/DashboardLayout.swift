@@ -114,7 +114,7 @@ struct DashboardGrid {
         var metricStrip: Bool { cells.count > 1 && cells.allSatisfy { $0.id.isMetric } }
 
         func height(for cell: Cell) -> CGFloat {
-            if cell.id.isMetric { return DashboardTheme.metricHeight }
+            if cell.id.isMetric || cell.id == .plugin(HostPlugin.credentials.rawValue) { return DashboardTheme.metricHeight }
             if (cell.id == .pomodoro || cell.id == .timer) && cell.span == 12 && cell.width >= DashboardGrid.inlineTimerWidth {
                 return DashboardTheme.inlineTimerHeight
             }

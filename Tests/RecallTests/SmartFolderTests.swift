@@ -198,7 +198,7 @@ private func addWeb(_ w: Workspace, _ url: String, analyze: Bool = true) async t
     }
     #expect(try await w.intelligence.folders().isEmpty)
     w.collectionAI.settings.smartFolders = true
-    await w.intelligence.start(including: [original.id.key, revised.id.key])
+    await w.intelligence.organizeHistory()
     await w.intelligence.waitUntilIdle()
     let folder = try #require(try await w.intelligence.folders().first)
     async let remove: Void = w.intelligence.remove([revised.id.key], from: folder)
@@ -206,6 +206,27 @@ private func addWeb(_ w: Workspace, _ url: String, analyze: Bool = true) async t
     _ = try await (remove, late)
     #expect(try await w.intelligence.folders().isEmpty)
     #expect(try await store.records(keys: [revised.id.key]).first == revised)
+}
+
+@Test func smartFoldersPrioritizeSharedTopicsOverUnrelatedExistingGroups() async throws {
+    let w = try folderSpace(FolderJudge())
+    w.collectionAI.settings.smartFolders = false
+    var rows = [WorkspaceRecord]()
+    for index in 0...10 {
+        let row = try await addWeb(w, "https://example.org/bird-\(index)")
+        var draft = Draft(editing: row)
+        draft.values["webTopics"] = "观测\(index)" + (index < 2 ? " · 候鸟迁徙" : "")
+        draft.values["insightTags"] = "地点\(index)"
+        rows.append(try await w.save(draft))
+    }
+    let store = try #require(w.collectionReader as? any SmartFolderStoring)
+    try await store.finishAnalysis(rows[2], topic: "其他主题", related: Array(rows[3...]))
+    w.collectionAI.settings.smartFolders = true
+    await w.intelligence.start(including: [rows[0].id.key])
+    await w.intelligence.waitUntilIdle()
+    let folders = try await w.intelligence.folders()
+    let group = try #require(folders.first { $0.name == "候鸟迁徙" })
+    #expect(group.members.isSuperset(of: [rows[0].id.key, rows[1].id.key]))
 }
 
 @MainActor @Test func smartFoldersNewBookmarkKeepsCurrentPageAndSearch() async throws {

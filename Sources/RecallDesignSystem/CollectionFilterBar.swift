@@ -268,13 +268,16 @@ private struct SmartFolders: View {
             }
             if policy.smartFolders && (policy.webEnabled || policy.analyzeFiles),
                model.workspace.decision is any FolderDecisionServing {
-                let ids = model.rows.filter { $0.folderSummary(policy) != nil }.map(\.id.key)
-                if ids.count > 1 {
-                    RecallButton(L10n.text("整理已有摘要（%@）", "\(ids.count)")) {
-                        Task { await model.workspace.intelligence.start(including: Set(ids)) }
+                let count = model.rows.count { $0.folderSummary(policy) != nil }
+                if count > 1 {
+                    RecallButton(L10n.text("整理已有摘要（%@）", "\(count)")) {
+                        Task { await model.workspace.intelligence.organizeHistory() }
                     }
                     .buttonStyle(FlatButton(.compact)).disabled(status.running)
                     .recallHelp(L10n.text("将已授权的摘要分批交给决策模型判断相关性"))
+                } else if !status.running {
+                    Text(L10n.text("已有 %@ 条授权摘要，至少需要 2 条。", "\(count)"))
+                        .font(ContentFont.caption).foregroundStyle(Palette.muted)
                 }
             } else {
                 RecallButton(L10n.text("设置收藏 AI…")) {

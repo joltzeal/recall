@@ -32,6 +32,14 @@ import RecallContracts
     func invalidateDetails() {
         entries.removeAll { $0.action.action == "detail" }
     }
+
+    func dashboardParent(of action: PluginAction, revision: UUID) -> Location? {
+        guard self.revision == revision else { return nil }
+        return entries.last {
+            !$0.dashboardMenu.isEmpty && $0.expiry > .now &&
+                ($0.page.folders.contains(action) || ($0.recent ?? $0.page).actions.contains(action))
+        }
+    }
 }
 
 struct PluginPanel: View {
@@ -53,6 +61,7 @@ struct PluginPanel: View {
         var order = 0
         var position = PluginScrollPosition()
         var recent: PluginPage?
+        var dashboardMenu = [PluginAction]()
         var recentError: String?
         let expiry: ContinuousClock.Instant = .now + .seconds(120)
         var recentRequests = Set<Data>()
@@ -201,7 +210,14 @@ struct PluginPanel: View {
             try? await Task.sleep(for: .milliseconds(850))
             if !Task.isCancelled { slow = true }
         }
-        .onAppear { if location == nil { run(initial ?? home) } }
+        .onAppear {
+            guard location == nil else { return }
+            if let initial, let parent = model.pluginPages.dashboardParent(of: initial, revision: plugin.revision) {
+                menu = parent.dashboardMenu
+                history = [parent]
+            }
+            run(initial ?? home)
+        }
         .task(id: request) { [request] in
             if let request, !Task.isCancelled { await perform(request) }
         }

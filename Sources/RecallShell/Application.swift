@@ -1,11 +1,36 @@
 import AppKit
 import SwiftUI
+import RecallContracts
 
 @MainActor
 public final class RecallApplicationDelegate: NSObject, NSApplicationDelegate {
     private weak var mainWindow: NSWindow?
     weak var menuWindow: NSWindow?
     var openWindow: (() -> Void)?
+    private var pendingSelections = [String]()
+    var receiveSelection: ((String) -> Void)? {
+        didSet {
+            guard let receiveSelection else { return }
+            pendingSelections.forEach(receiveSelection)
+            pendingSelections.removeAll()
+        }
+    }
+
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = self
+    }
+
+    @objc(addSelectionToRecall:userData:error:)
+    func addSelectionToRecall(_ pasteboard: NSPasteboard, userData: String?,
+                              error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard let text = pasteboard.string(forType: .string),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            error.pointee = L10n.text("请输入内容。") as NSString
+            return
+        }
+        if let receiveSelection { receiveSelection(text) }
+        else { pendingSelections.append(text) }
+    }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
