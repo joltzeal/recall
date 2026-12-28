@@ -487,6 +487,13 @@ struct PageHeader: View {
     @State private var showingCollectionList = false
     private var preferences = ListPreferences()
 
+    init(model: Workbench, feature: Feature, metrics: Metrics, grouped: Binding<Bool>) {
+        self.model = model
+        self.feature = feature
+        self.metrics = metrics
+        self._grouped = grouped
+    }
+
     private var hasTabs: Bool {
         if model.route.detail != nil { return feature.layout == .projects }
         return [.board, .projects, .tasks].contains(feature.layout)

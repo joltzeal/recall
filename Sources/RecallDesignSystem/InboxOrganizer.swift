@@ -11,6 +11,10 @@ struct InboxOrganizer: View {
     @State private var busy = false
     @State private var message: String?
 
+    init(model: Workbench) {
+        self.model = model
+    }
+
     var body: some View {
         let candidates = preferences.inbox(model.rows, type: model.route.inboxType)
         let rows = candidates.filter { failures.isEmpty || failures[$0.id] != nil }

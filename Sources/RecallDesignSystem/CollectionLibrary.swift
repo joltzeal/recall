@@ -18,6 +18,11 @@ struct CollectionLibrary: View {
     @State private var problem: String?
     private var intake: CollectionImporter { model.collectionImporter }
 
+    init(model: Workbench, metrics: Metrics) {
+        self.model = model
+        self.metrics = metrics
+    }
+
     private struct Query: Hashable {
         let input: String
         let request: Workbench.Request

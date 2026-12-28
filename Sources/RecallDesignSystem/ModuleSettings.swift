@@ -8,6 +8,12 @@ struct ModuleSettings: View {
     private var preferences = ListPreferences()
     @AppStorage(NoteOrganization.preference) private var organize = true
 
+    init(model: Workbench, layout: FeatureLayout, grouped: Binding<Bool>) {
+        self.model = model
+        self.layout = layout
+        self._grouped = grouped
+    }
+
     var body: some View {
         switch layout {
         case .today:
@@ -102,6 +108,10 @@ private struct BookmarkSettings: View {
     private var display = CollectionDisplayPreferences()
     @AppStorage(CollectionBatch.stackingKey) private var stack = true
     @AppStorage(CollectionProcessingOptions.Key.duplicates) private var duplicates = true
+
+    init(model: Workbench) {
+        self.model = model
+    }
 
     var body: some View {
         SettingsGroup(L10n.text("显示")) {
