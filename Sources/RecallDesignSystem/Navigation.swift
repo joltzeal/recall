@@ -44,6 +44,7 @@ struct NavigationPanel: View {
     @State private var collecting = false
     @State private var expanded = Set<RecordID>()
     @State private var numbers = [SidebarTarget: Int]()
+    @State private var pendingSection: SidebarTarget?
     @Namespace private var selection
 
     private var workspace: Workspace { model.workspace }
@@ -288,10 +289,13 @@ struct NavigationPanel: View {
                 }
                 .task(id: selected) {
                     await Task.yield()
-                    guard !Task.isCancelled, let selected else { return }
-                    // The lazy tree can locate the project before it has measured its sections.
-                    if case .section(let project, _) = selected {
-                        scroll.scrollTo(project)
+                    guard !Task.isCancelled else { return }
+                    pendingSection = nil
+                    guard let selected else { return }
+                    // Materialize an offscreen project before targeting its nested section.
+                    if case .section(let project, _) = selected, numbers[selected] == nil {
+                        pendingSection = selected
+                        scroll.scrollTo(project, anchor: .center)
                     } else {
                         scroll.scrollTo(selected)
                     }
@@ -304,6 +308,12 @@ struct NavigationPanel: View {
                 .onPreferenceChange(SidebarFrames.self) { frames in
                     let visible = SidebarTarget.numbers(frames.rows, height: frames.height)
                     if visible != numbers { numbers = visible }
+                    guard let target = pendingSection, target == selected,
+                          let row = frames.rows[target], row.height > 0, frames.height > 0 else { return }
+                    pendingSection = nil
+                    if row.minY < 0 || row.maxY > frames.height {
+                        scroll.scrollTo(target, anchor: .center)
+                    }
                 }
             }
         }

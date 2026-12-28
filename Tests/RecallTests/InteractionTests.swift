@@ -979,8 +979,9 @@ private struct CaptureStub: ImageRecognition {
                           styleMask: .borderless, backing: .buffered, defer: false)
     window.contentView = host
     defer { window.contentView = nil }
-    let deadline = ContinuousClock.now + .seconds(2)
     let target = SidebarTarget.section(project.id, .activity)
+    // A cold AppKit layout on CI can take longer than the expansion and scroll combined.
+    let deadline = ContinuousClock.now + .seconds(10)
     repeat {
         try await settleScrolling(in: host)
         if let frame = frames.rows[target], frame.minY >= 0, frame.maxY <= frames.height { break }
@@ -988,7 +989,8 @@ private struct CaptureStub: ImageRecognition {
     let scroll = try #require(descendants(host, of: NSScrollView.self).first)
     #expect(!scroll.hasVerticalScroller && !scroll.hasHorizontalScroller)
     let visible = try #require(frames.rows[target])
-    #expect(visible.minY >= 0 && visible.maxY <= frames.height)
+    #expect(visible.minY >= 0)
+    #expect(visible.maxY <= frames.height)
 }
 
 @Test @MainActor func longProjectFormScrollsBelowTheSaveBar() async throws {
