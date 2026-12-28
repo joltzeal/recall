@@ -105,14 +105,8 @@ struct DashboardCard: View {
             library(.bookmarks, data.bookmarks, empty: L10n.text("添加收藏"))
         case .plugin(let id):
             if let plugin = model.installedPlugins.first(where: { $0.id == id }) {
-                if plugin.manifest.hostPlugin == .credentials {
-                    RecallButton { model.openPlugin(plugin) } label: {
-                        HStack {
-                            DashboardHeading(symbol: "key", title: plugin.manifest.displayName)
-                            Spacer()
-                            Glyph("arrow.up.right", 13).foregroundStyle(Palette.muted)
-                        }.padding(DashboardTheme.inset).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }.buttonStyle(FlatButton(.quiet)).recallHelp(L10n.text("打开插件"))
+                if plugin.manifest.hostPlugin == .sites, let service = model.sites {
+                    DashboardSites(model: model, service: service).id(plugin.revision).padding(DashboardTheme.inset)
                 } else {
                     pluginCard(plugin).id(plugin.revision)
                 }
@@ -344,9 +338,7 @@ struct DashboardCard: View {
                 IconButton("arrow.up.right", L10n.text("打开插件"), size: 13, box: .compact) { model.openPlugin(plugin) }
             }
             Palette.divider.frame(height: 1)
-            if plugin.manifest.hostPlugin == .sites, let service = model.sites {
-                DashboardSites(model: model, service: service)
-            } else if plugin.id == "dev.ameno.nexus-vault", let host = model.workspace.externalPlugins {
+            if plugin.id == "dev.ameno.nexus-vault", let host = model.workspace.externalPlugins {
                 DashboardVaults(model: model, plugin: plugin, host: host)
             } else {
                 ScrollView {

@@ -10,43 +10,103 @@ struct DashboardSites: View {
         _desk = State(initialValue: SiteDesk(service: service))
     }
 
+    @AppStorage("recall.sites.preferred") private var preference = SiteLine.local
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: ControlMetrics.inset) {
-                if desk.loadFailed {
-                    Text(L10n.text("无法读取站点记录")).foregroundStyle(Palette.warning)
-                    RecallButton(L10n.text("重试")) { Task { await desk.reload() } }
-                } else if desk.snapshot == nil {
-                    RecallLoading(L10n.text("正在读取站点"))
-                } else if desk.reports.isEmpty {
-                    Text(L10n.text("没有匹配的站点")).foregroundStyle(Palette.muted)
-                } else {
-                    if let issue = desk.monitorError { Text(issue).foregroundStyle(Palette.warning) }
-                    let grouped = Dictionary(grouping: desk.reports, by: \.site.environment)
-                    ForEach(desk.choices, id: \.value) { group in
-                        if let reports = grouped[group.value] {
-                            RecallButton { model.openSites(scope: .environment(group.value)) } label: {
-                                VStack(alignment: .leading, spacing: ControlMetrics.labelSpacing) {
-                                    HStack {
-                                        Text(verbatim: group.title).font(ContentFont.heading).lineLimit(1)
-                                        Spacer()
-                                        Text(reports.count, format: .number).foregroundStyle(Palette.muted)
-                                        Glyph("ChevronRight", 12).foregroundStyle(Palette.muted)
-                                    }
-                                    let counts = Dictionary(grouping: reports, by: \.overall.health)
-                                    let summary = SiteHealth.allCases.compactMap { health in
-                                        counts[health].map { "\(health.title) \($0.count)" }
-                                    }
-                                    Text(summary.joined(separator: " · ")).font(ContentFont.caption)
-                                        .foregroundStyle((reports.map(\.overall.health).min(by: { $0.rawValue < $1.rawValue }) ?? .pending).tint)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }.buttonStyle(FlatButton())
-                        }
-                    }
+        VStack(spacing: ControlMetrics.inset) {
+            HStack(spacing: ControlMetrics.labelSpacing) {
+                DashboardHeading(symbol: "waveform.path.ecg", title: L10n.text("站点面板"))
+                Spacer(minLength: 0)
+                RecallSelectTrigger(title: L10n.text("历史范围"),
+                                    current: desk.day ? L10n.text("近 24 小时") : L10n.text("近 60 分钟"),
+                                    selection: $desk.day,
+                                    options: [(false, L10n.text("近 60 分钟")), (true, L10n.text("近 24 小时"))],
+                                    compact: true) {
+                    Text(verbatim: desk.day ? "24h" : "1h").font(ContentFont.caption)
+                }.fixedSize()
+                IconButton("arrow.up.right", L10n.text("监控总览"), size: 13, box: .compact) {
+                    model.openSites(day: desk.day, monitoring: true)
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }.dashboardScrollEdge().task { await desk.observe() }
+            }
+            Palette.divider.frame(height: ControlMetrics.hairline)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: ControlMetrics.labelSpacing) {
+                    if desk.loadFailed {
+                        Text(L10n.text("无法读取站点记录")).foregroundStyle(Palette.warning)
+                        RecallButton(L10n.text("重试")) { Task { await desk.reload() } }
+                    } else if let snapshot = desk.snapshot {
+                        if let issue = desk.monitorError { Text(issue).foregroundStyle(Palette.warning) }
+                        if snapshot.reports.isEmpty {
+                            Text(L10n.text("没有匹配的站点")).foregroundStyle(Palette.muted)
+                        }
+                        ForEach(desk.monitorGroups, id: \.value) { group in
+                            RecallButton { model.openSites(scope: .environment(group.value), day: desk.day) } label: {
+                                HStack(spacing: ControlMetrics.labelSpacing) {
+                                    Text(verbatim: group.title).lineLimit(1)
+                                    Text(group.reports.count, format: .number).monospacedDigit()
+                                    Spacer(minLength: 0)
+                                    Glyph("ChevronRight", 12)
+                                }.font(ContentFont.caption).foregroundStyle(Palette.secondary)
+                                    .padding(.horizontal, ControlMetrics.inset)
+                                    .padding(.vertical, ControlMetrics.fieldVertical)
+                            }.buttonStyle(FlatButton(.row)).recallHelp(group.title)
+                            ForEach(group.reports) { report in
+                                DashboardSiteRow(report: report, preference: preference, day: desk.day, now: snapshot.date) {
+                                    model.openSites(scope: .environment(group.value), selecting: report.id, day: desk.day)
+                                }
+                            }
+                        }
+                    } else {
+                        RecallLoading(L10n.text("正在读取站点"))
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.dashboardScrollEdge()
+        }.task { await desk.observe() }
+    }
+}
+
+struct DashboardSiteRow: View {
+    let report: SiteReport
+    let preference: SiteLine
+    let day: Bool
+    let now: Date
+    let open: () -> Void
+    @State private var inspected: Int?
+
+    var body: some View {
+        let history = report.overall
+        let buckets = day ? history.day : history.hour
+        RecallButton(action: open) {
+            VStack(alignment: .leading, spacing: ControlMetrics.labelSpacing) {
+                HStack(spacing: ControlMetrics.inset) {
+                    Text(verbatim: report.site.name).font(ContentFont.heading).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SiteMetric(history: report.reading(preference), dual: report.lines.count == 2)
+                        .layoutPriority(1)
+                }
+                RecallHistoryStrip(colors: buckets.map { $0?.tint }, inspected: $inspected)
+                    .accessibilityLabel(day ? L10n.text("近 24 小时") : L10n.text("近 60 分钟"))
+                HStack(spacing: ControlMetrics.labelSpacing) {
+                    if let inspected, buckets.indices.contains(inspected) {
+                        let duration = SiteHistory.bucketDuration(day: day)
+                        let end = now.addingTimeInterval(-duration * Double(buckets.count - 1 - inspected))
+                        Text(end.addingTimeInterval(-duration), style: .time)
+                        Text("–")
+                        Text(end, style: .time)
+                        Spacer(minLength: 0)
+                        Text(buckets[inspected]?.title ?? L10n.text("无数据"))
+                            .foregroundStyle(buckets[inspected]?.tint ?? Palette.muted)
+                    } else {
+                        Text(L10n.text("24h 可用率"))
+                        Spacer(minLength: 0)
+                        Text(history.percentage)
+                    }
+                }.font(ContentFont.caption).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
+            }.padding(ControlMetrics.inset)
+        }
+        .buttonStyle(FlatButton(.row))
+        .recallHelp(L10n.text("查看监控详情 · ") + report.site.name)
+        .accessibilityHint(L10n.text("绿色正常，橙色缓慢，红色故障，灰色无数据"))
     }
 }
 

@@ -7,7 +7,9 @@ extension DashboardLayout {
 
 extension Workbench {
     var dashboardWidgets: [DashboardWidget] {
-        DashboardWidget.builtins + installedPlugins.map { .plugin($0.id) }
+        DashboardWidget.builtins + installedPlugins.compactMap { plugin in
+            plugin.manifest.hostPlugin == .credentials ? nil : .plugin(plugin.id)
+        }
     }
 
     func changeDashboard(_ saved: Binding<Data>, _ update: (inout DashboardLayout) -> Void) {

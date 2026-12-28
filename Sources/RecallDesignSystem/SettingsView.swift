@@ -4,7 +4,10 @@ import RecallContracts
 struct SettingsPage: Identifiable {
     enum ID: Hashable {
         case general, colors, shortcuts, module(FeatureLayout), web, assistant, plugins
+        case updates
+        #if DEBUG
         case components
+        #endif
     }
 
     let id: ID
@@ -44,10 +47,12 @@ struct SettingsPage: Identifiable {
 
     var section: String {
         switch id {
-        case .general, .colors, .shortcuts: ""
+        case .general, .colors, .shortcuts, .updates: ""
         case .module: L10n.text("工作台")
         case .web, .assistant, .plugins: L10n.text("服务与扩展")
+        #if DEBUG
         case .components: L10n.text("开发")
+        #endif
         }
     }
 
@@ -58,7 +63,9 @@ struct SettingsPage: Identifiable {
         }
         var pages = [
             Self(id: .general, title: L10n.text("通用"), glyph: "gearshape",
-                 keywords: L10n.searchTerms("语言 更新 启动 开机自启 自动启动 登录项 登录时启动 打开 置顶项目 侧栏 侧边栏 数量 工作台名称 标题"), modelKeywords: models),
+                 keywords: L10n.searchTerms("语言 启动 开机自启 自动启动 登录项 登录时启动 打开 置顶项目 侧栏 侧边栏 数量 工作台名称 标题"), modelKeywords: models),
+            Self(id: .updates, title: L10n.text("软件更新"), glyph: "arrow.down.circle",
+                 keywords: L10n.searchTerms("软件更新 在线更新 检查更新 下载更新 安装并重启 当前版本 更新来源 GitHub Releases")),
             Self(id: .colors, title: L10n.text("配色方案"), glyph: "paintpalette",
                  keywords: L10n.searchTerms("配色方案") + " " + L10n.searchTerms("项目配色 全局 外观 颜色 内置 深色 主题 ") + ColorPreset.builtins.map(\.keywords).joined(separator: " ")),
             Self(id: .shortcuts, title: L10n.text("快捷键"), glyph: "keyboard",
@@ -73,7 +80,7 @@ struct SettingsPage: Identifiable {
             case .plan: keywords = L10n.searchTerms("日期 顺序 未安排 倒序 置顶")
             case .projects: keywords = L10n.searchTerms("项目") + " " + L10n.searchTerms("默认筛选 进行中 暂停中 准备中 已完成 进度 上次 下一步")
             case .tasks: keywords = L10n.searchTerms("任务 默认筛选 未完成 已完成 所属项目")
-            case .notes: keywords = L10n.searchTerms("默认筛选 仅看置顶 全部笔记") + (workspace.ai == nil ? "" : L10n.searchTerms(" 速记 AI 整理 摘要 标签"))
+            case .notes: keywords = L10n.searchTerms("默认筛选 仅看置顶 全部笔记")
             case .board: keywords = L10n.searchTerms("工作台 按项目分组")
             case .tools: keywords = L10n.searchTerms("工具 来源 打开项目 智能体")
             case .bookmarks: keywords = L10n.searchTerms("收藏") + " " + L10n.searchTerms("显示 布局 网格 瀑布流 列表 排序 评分 文件大小")
@@ -91,8 +98,10 @@ struct SettingsPage: Identifiable {
         }
         pages.append(Self(id: .plugins, title: L10n.text("插件"), glyph: "puzzlepiece.extension",
                           keywords: L10n.searchTerms("添加插件文件 安装 更新 停用 卸载 扩展 权限 清单 服务地址 图片源 站点面板 内网优先 凭据库 快速新建凭据 PIN Touch ID Nexus Vault")))
+        #if DEBUG
         pages.append(Self(id: .components, title: L10n.text("组件预览"), glyph: "square.grid.2x2",
                           keywords: L10n.searchTerms("组件预览") + " " + L10n.searchTerms("开发 组件库 输入框 搜索框 选择器 下拉 菜单 浮层 按钮 控件 Popover Gallery Alert Toast 提示 确认 弹窗 动效 音效 试听 ShadKit AI 对话")))
+        #endif
         return pages
     }
 
@@ -125,7 +134,9 @@ struct SettingsView: View {
     @FocusState private var searching: Bool
     @State private var searchSelection: SettingsPage.ID?
     @State private var assistantPanel: AssistantDesk.Panel?
+    #if DEBUG
     @State private var previewToast: RecallToast?
+    #endif
 
     var body: some View {
         let pages = SettingsPage.pages(in: model.workspace, hasAssistant: desk != nil).filter { $0.matches(query) }
@@ -164,7 +175,9 @@ struct SettingsView: View {
                             anchor = nil
                         }
                     }
+                    #if DEBUG
                     .recallToast($previewToast)
+                    #endif
                     .id(current.id)
                 } else {
                     EmptyState("Search", L10n.text("没有匹配的设置"), hint: L10n.text("试试模块名称或设置项关键词。")) {
@@ -242,9 +255,13 @@ struct SettingsView: View {
 
     @ViewBuilder private func content(_ page: SettingsPage.ID) -> some View {
         switch page {
+        #if DEBUG
         case .components:
             ComponentGallery(toast: $previewToast, previewSound: model.previewSound)
                 .onDisappear { previewToast = nil }
+        #endif
+        case .updates:
+            UpdateSettings(model: model, desk: desk)
         case .general:
             GeneralSettings(model: model)
         case .colors:

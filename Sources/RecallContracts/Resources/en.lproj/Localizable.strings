@@ -24,7 +24,6 @@
 " 秒" = " sec";
 " 等 %@ 个项目" = " and more (%@ projects)";
 " 调研" = " research";
-" 速记 AI 整理 摘要 标签" = " quick note AI organize summary tags";
 "%@ / %@ 页" = "Page %@ / %@";
 "%@ / 12 格" = "%@ / 12 cells";
 "%@ · %@ / %@ 已完成" = "%@ · %@ / %@ complete";
@@ -202,7 +201,6 @@
 "下次执行 %@" = "Next run %@";
 "下移" = "Move down";
 "下载或校验失败，请重试。" = "Download or verification failed. Retry.";
-"下载更新" = "Download update";
 "不可用" = "Unavailable";
 "不限" = "Any";
 "与 %@ 对话" = "Chat with %@";
@@ -374,11 +372,9 @@
 "保存失败，输入已保留。" = "Save failed. Input retained.";
 "保存失败，输入已保留。请重试。" = "Save failed. Input retained. Retry.";
 "保存并 AI 整理" = "Save and organize with AI";
-"保存并发送本条正文给 AI 生成摘要和标签，可在 AI 整理菜单关闭" = "Save and send this text to AI for a summary and tags. Disable in the AI menu.";
 "保存并应用到这条" = "Save and apply here";
 "保存或刷新时向第三方 FxEmbed 发送推文 ID 或博主用户名、用户 ID，获取公开图文及主页资料。推文在服务暂时不可用时显示文字预览，可在预览中读取串文。" = "Send public post IDs, handles or user IDs to FxEmbed on save or refresh. Use text preview if unavailable. Load threads from the preview.";
 "保存时发送本条正文给 AI 生成摘要和标签" = "Send body to AI on save for a summary and tags";
-"保存时整理长笔记" = "Organize long notes on save";
 "保存站点并定期检测已启用的地址" = "Save sites and regularly check enabled addresses";
 "保存笔记" = "Save note";
 "保存结果" = "Save result";
@@ -1118,7 +1114,6 @@
 "已逾期 · " = "Overdue · ";
 "已配置" = "Configured";
 "已重建 %@ 项" = "Rebuilt %@ items";
-"已验证下载。请退出 Recall，打开磁盘映像并将 Recall 拖入应用程序文件夹。" = "Download verified. Quit Recall, open the disk image and drag Recall to Applications.";
 "巴黎" = "Paris";
 "布尔" = "Boolean";
 "布局" = "Layout";
@@ -1992,7 +1987,6 @@
 "正常" = "Normal";
 "正文" = "Body";
 "正文工具已结束。" = "Text tool finished.";
-"正文满 %@ 字时，勾选后保存会将正文发送给 AI 生成摘要和标签。" = "When checked, saving sends notes of %@ characters or more to AI for summaries and tags.";
 "正方形" = "Square";
 "正月" = "Month 1";
 "此任务的回写授权已取消" = "Reporting permission revoked";
@@ -2514,8 +2508,7 @@
 "该项目只读、未完整统计或编号已过期。请重新递归统计，勿猜测编号。" = "Read-only, incomplete or expired entry. Rescan recursively and use the returned ID.";
 "详情" = "Details";
 "语言" = "Language";
-"语言 更新 启动 开机自启 自动启动 登录项 登录时启动 打开 置顶项目 侧栏 侧边栏 数量 工作台名称 标题" = "language updates startup automatic login items launch pinned projects sidebar counts workspace name title";
-"语言与更新" = "Language and updates";
+"语言 启动 开机自启 自动启动 登录项 登录时启动 打开 置顶项目 侧栏 侧边栏 数量 工作台名称 标题" = "language startup automatic login items launch pinned projects sidebar counts workspace name title";
 "语音转写失败，请重试。" = "Transcription failed. Retry.";
 "语音输入（本机识别）" = "Voice input (on device)";
 "说明" = "Description";
@@ -2526,7 +2519,6 @@
 "请使用 PIN 解锁。" = "Unlock with PIN.";
 "请使用 UTF-8 文本。" = "Use UTF-8 text.";
 "请使用 selected 或选择范围内的目录编号。" = "Use selected or an authorized folder ID.";
-"请使用配置了 GitHub 仓库的发行版。" = "Use a build configured with a GitHub repository.";
 "请先分析网页并开启项目匹配。" = "Analyze the page and enable project matching first.";
 "请先在凭据库设置 PIN 或解锁一次，再使用快速新建。" = "Set a PIN or unlock the vault once before quick creation.";
 "请先在插件设置中填写 HTTPS 服务地址。" = "Enter an HTTPS URL in plugin settings first.";
@@ -3020,7 +3012,6 @@
 "高级设置" = "Advanced settings";
 "麦克风不可用，请检查声音输入设备。" = "Microphone unavailable. Check audio input.";
 "默认仅发送编号、类型、占用和修改时间。" = "By default, send only ID, type, size and modification date.";
-"默认勾选 AI 整理" = "Select AI organization by default";
 "默认只分析文件信息，可单独授权文件名、正文或新建权限。" = "Analyze metadata by default. Grant access to names, text or file creation separately.";
 "默认筛选" = "Default filter";
 "默认筛选 仅看置顶 全部笔记" = "default filter pinned only all notes";
@@ -3031,3 +3022,20 @@
 "（空）" = "(Empty)";
 "，可重新处理" = ", can reprocess";
 "，用户选择目录时可用 selected" = ", or selected for a user-selected directory";
+"当前版本" = "Current version";
+"更新来源" = "Update source";
+"安装更新" = "Installing updates";
+"开发构建" = "Development build";
+"此构建缺少有效的更新来源或版本号，无法检查更新。" = "This build needs a valid update source and version number to check for updates.";
+"无数据" = "No data";
+"软件更新 在线更新 检查更新 下载更新 安装并重启 当前版本 更新来源 GitHub Releases" = "software updates online updates check for updates download update install and restart current version update source GitHub Releases";
+"确认后，Recall 会下载更新，校验 SHA-256 和应用签名，然后自动安装并重启。" = "Recall will download the update, verify its SHA-256 digest and app signature, then install and restart automatically.";
+"安装并重启" = "Install and restart";
+"正在下载 Recall %@…" = "Downloading Recall %@…";
+"正在校验安装包…" = "Verifying the update…";
+"正在安装并重启 Recall…" = "Installing and restarting Recall…";
+"无法替换当前应用。请从可写的「应用程序」文件夹启动 Recall 后重试。" = "Cannot replace this copy. Open Recall from a writable Applications folder and try again.";
+"安装包或签名校验失败，请重新下载更新。" = "Package or signature verification failed. Download the update again.";
+"新版启动失败，已恢复原版本。请重试。" = "The update could not launch. The previous version has been restored. Please try again.";
+"自动恢复失败。请保留应用旁的隐藏备份文件夹，并重新安装 Recall。" = "Recovery failed. Keep the hidden backup folder next to the app and reinstall Recall.";
+"请保存草稿、关闭快速记录和临时笔记等浮窗，并等待导入和助手任务完成后重试。" = "Save drafts, close floating panels including Quick Capture and Temporary Note, and wait for imports and assistant tasks to finish before retrying.";

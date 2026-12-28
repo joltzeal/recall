@@ -76,9 +76,15 @@ private func addWeb(_ w: Workspace, _ url: String, analyze: Bool = true) async t
     draft.values["thought"] = "私人备注"
     draft.values["collectionFolder"] = "工作/资料"
     draft.analyzeWebPage = analyze
-    let row = try await completedWeb(w, w.save(draft).id)
+    // The web record commits before the reading queue starts its folder worker.
+    let changes = await w.reading.changes()
+    let saved = try await w.save(draft)
+    for await change in changes where change.id == saved.id {
+        if change.state == .failed { throw WorkspaceError.unavailable }
+        if change.state == .finished { break }
+    }
     await w.intelligence.waitUntilIdle()
-    return row
+    return try await completedWeb(w, saved.id)
 }
 
 @Test func smartFoldersGroupBySummaryAndPersistMemberExclusions() async throws {

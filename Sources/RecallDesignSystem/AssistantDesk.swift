@@ -68,6 +68,11 @@ public final class AssistantDesk {
     }
     public var notifications: [BotRun] { snapshot.runs.filter(\.unread) }
     public var running: [BotRun] { snapshot.runs.filter(\.active) }
+    var hasUnfinishedWork: Bool {
+        !running.isEmpty || [inputs, quickInputs].contains { group in
+            group.values.contains { $0.busy || $0.valid || $0.proposed != nil }
+        }
+    }
     public var jobs: [BotJob] { snapshot.book.jobs }
     public var job: BotJob {
         if composingNew { return draftChat }

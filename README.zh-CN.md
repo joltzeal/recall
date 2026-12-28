@@ -47,7 +47,7 @@ shasum -a 256 -c Recall-*.dmg.sha256
 
 打开磁盘映像，将 **Recall** 拖入「应用程序」。构建产物使用本地临时签名，首次打开时 macOS 可能需要在「系统设置 → 隐私与安全性」中确认。
 
-在「设置 → 通用 → 语言与更新」选择英文、简体中文或跟随系统。重新打开 Recall 后生效。系统首选语言均未受支持时使用英文。
+在「设置 → 通用 → 语言」选择英文、简体中文或跟随系统。重新打开 Recall 后生效。系统首选语言均未受支持时使用英文。
 
 ## 快速上手
 
@@ -90,9 +90,9 @@ zsh Scripts/package.sh release
 
 GitHub Actions 在推送代码或提交拉取请求时核对提交作者，运行中英文测试并构建应用。推送 `v主版本.次版本.修订号` 格式的正式标签后，工作流会创建 GitHub Release，上传 DMG 和 SHA-256 校验文件。应用版本取自标签，更新源取自当前 GitHub 仓库。[构建工作流](.github/workflows/build.yml)
 
-在「设置 → 通用」点击「检查更新」，发现新版本后点击「下载更新」。Recall 从最新公开正式版下载适配当前架构的磁盘映像，并核对大小与 SHA-256 摘要。校验通过后 Finder 会显示该文件。退出 Recall，打开映像，替换「应用程序」中的旧版本。
+在「设置 → 软件更新」点击「检查更新」，发现新版本后点击「安装并重启」。Recall 会下载适配当前架构的最新正式版磁盘映像，核对大小、SHA-256、应用标识和代码签名，原位替换应用。新版启动后旧进程自动退出，启动失败时自动恢复旧版。请从可写目录运行 Recall，并在更新前保存草稿。当前发行包采用临时签名，发布者身份依赖配置的 GitHub 仓库及其发布信息。
 
-本地打包时，将 `RECALL_REPOSITORY` 设为公开 GitHub 仓库的 `所有者/仓库名`，运行 `RECALL_DMG=1 zsh Scripts/package.sh release`。版本默认取自 [Info.plist](Packaging/Info.plist)，可用 `RECALL_VERSION` 指定。磁盘映像输出至 `.build/distribution/`。
+本地打包默认从 joltzeal/recall 的 GitHub Releases 检查更新。需要更换更新源时，可将 `RECALL_REPOSITORY` 设为公开 GitHub 仓库的 `所有者/仓库名`。运行 `RECALL_DMG=1 zsh Scripts/package.sh release`。版本默认取自 [Info.plist](Packaging/Info.plist)，可用 `RECALL_VERSION` 指定。磁盘映像输出至 `.build/distribution/`。
 
 ## 作者
 

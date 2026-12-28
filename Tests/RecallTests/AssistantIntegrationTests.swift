@@ -203,6 +203,7 @@ private actor LocalAssistantModel: TextGeneration {
     #expect(desk.progress.isEmpty)
 }
 
+#if DEBUG
 @Test @MainActor func assistantComponentPreviewSizes() {
     _ = NSApplication.shared
     for width: CGFloat in [360, 520, 760] {
@@ -212,3 +213,4 @@ private actor LocalAssistantModel: TextGeneration {
         #expect((360...720).contains(host.fittingSize.height))
     }
 }
+#endif

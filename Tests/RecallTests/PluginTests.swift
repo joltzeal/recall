@@ -40,6 +40,7 @@ func hostPluginFile(_ plugin: HostPlugin) -> URL {
         let installed = try await host.install(package, replacing: nil)
         await #expect(throws: WorkspaceError.conflict) { try await host.install(package, replacing: nil) }
         await model.refreshPlugins()
+        #expect(model.dashboardWidgets.contains(.plugin(installed.id)) == (kind == .sites))
         model.sheet = .preferences(.plugins)
         model.openPlugin(installed)
         #expect(model.activePluginID == kind.rawValue)

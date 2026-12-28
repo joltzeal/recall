@@ -114,7 +114,7 @@ struct DashboardGrid {
         var metricStrip: Bool { cells.count > 1 && cells.allSatisfy { $0.id.isMetric } }
 
         func height(for cell: Cell) -> CGFloat {
-            if cell.id.isMetric || cell.id == .plugin(HostPlugin.credentials.rawValue) { return DashboardTheme.metricHeight }
+            if cell.id.isMetric { return DashboardTheme.metricHeight }
             if (cell.id == .pomodoro || cell.id == .timer) && cell.span == 12 && cell.width >= DashboardGrid.inlineTimerWidth {
                 return DashboardTheme.inlineTimerHeight
             }
@@ -122,6 +122,9 @@ struct DashboardGrid {
             if cells.contains(where: { $0.id == .schedule || $0.id == .progress }) { return 336 }
             if let clock = cells.first(where: { $0.id == .worldClock }) {
                 return cells.count == 1 && clock.width >= DashboardGrid.clockGridWidth ? 226 : 268
+            }
+            if cells.contains(where: { $0.id == .plugin(HostPlugin.sites.rawValue) }) {
+                return DashboardTheme.tallCardHeight
             }
             if cells.contains(where: { $0.id == .habits }) { return 264 }
             return 240

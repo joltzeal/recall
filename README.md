@@ -47,7 +47,7 @@ shasum -a 256 -c Recall-*.dmg.sha256
 
 Open the disk image and drag **Recall** to **Applications**. The build uses an ad hoc signature. macOS may require approval in **System Settings → Privacy & Security** on first launch.
 
-Open **Settings → General → Language and updates** to choose English, Simplified Chinese or the system default. Reopen Recall after changing languages. English is the fallback.
+Open **Settings → General → Language** to choose English, Simplified Chinese or the system default. Reopen Recall after changing languages. English is the fallback.
 
 ## Getting started
 
@@ -90,9 +90,9 @@ The app is written to `.build/Recall.app`. For a development run, use `swift run
 
 GitHub Actions checks commit authorship, runs the tests in both languages and builds the app on pushes and pull requests. Push a stable tag in the form `vMAJOR.MINOR.PATCH` to publish a GitHub Release with the DMG and SHA-256 checksum. The tag supplies the app version. The workflow embeds the current GitHub repository as the update source. [Build workflow](.github/workflows/build.yml)
 
-In **Settings → General**, click **Check for updates**, then **Download update**. Recall checks the latest public stable release, downloads the matching disk image and verifies its size and SHA-256 digest. Finder shows the verified image. Quit Recall, open the image and replace the app in Applications.
+In **Settings → Software updates**, click **Check for updates** and then **Install and restart**. Recall downloads the latest stable disk image for this Mac, verifies its size, SHA-256 digest, app identity and code signature, then swaps the app in place. The current process exits after the new app launches. If launch fails, Recall restores the previous version. Run Recall from a writable folder and save drafts before updating. The current release uses ad-hoc signing, so authenticity relies on the configured GitHub repository and its release metadata.
 
-To build a disk image locally, set `RECALL_REPOSITORY` to the public GitHub repository in `owner/repository` format and run `RECALL_DMG=1 zsh Scripts/package.sh release`. Local builds use the version in [Info.plist](Packaging/Info.plist) unless `RECALL_VERSION` is set. Disk images are written to `.build/distribution/`.
+Local packages default to GitHub Releases for joltzeal/recall. Set `RECALL_REPOSITORY` to another public repository in `owner/repository` format to override the source. To build a disk image, run `RECALL_DMG=1 zsh Scripts/package.sh release`. Local builds use the version in [Info.plist](Packaging/Info.plist) unless `RECALL_VERSION` is set. Disk images are written to `.build/distribution/`.
 
 ## Author
 

@@ -253,7 +253,7 @@ final class Workbench {
         return credentialPage == nil ? pluginPage?.plugin.id : VaultDesk.pluginID
     }
 
-    func openSites(scope: SiteDesk.Scope = .all) {
+    func openSites(scope: SiteDesk.Scope = .all, selecting: UUID? = nil, day: Bool = false, monitoring: Bool = false) {
         guard let sites, !busy, overlay == nil, collectionPanel == nil else { return }
         leaveNote {
             self.initial = false
@@ -264,7 +264,9 @@ final class Workbench {
             self.pluginPage = nil
             let desk = SiteDesk(service: sites)
             desk.show(scope)
-            desk.monitoring = scope != .all
+            desk.monitoring = monitoring || scope != .all
+            desk.day = day
+            desk.selection = selecting
             self.sitePage = desk
         }
     }

@@ -223,7 +223,6 @@ public extension Workspace {
 }
 
 public enum NoteOrganization {
-    public static let preference = "recall.notes.organizeOnSave"
     public static let minimum = 300
 
     public static func applies(to body: String) -> Bool {

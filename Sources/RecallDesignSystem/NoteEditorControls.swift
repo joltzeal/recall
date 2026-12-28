@@ -100,10 +100,9 @@ struct NoteEditorControls<Extra: View>: View {
     @ViewBuilder let extra: () -> Extra
 
     @FocusState private var focus: String?
-    @AppStorage(NoteOrganization.preference) private var organize = true
 
     private var pinned: Bool { session.draft.values["pinned"] == "1" }
-    private var willOrganize: Bool { organize && workspace.ai != nil && session.eligibleForOrganization }
+    private var organizing: Bool { session.submission == .save(true) }
 
     var body: some View {
         if !session.conflicted && (session.dirty || session.locked) {
@@ -170,7 +169,10 @@ struct NoteEditorControls<Extra: View>: View {
 
     private var aiMenu: some View {
         RecallSubmenu(L10n.text("AI 整理")) {
-            RecallMenuToggle(L10n.text("保存时整理长笔记"), isOn: $organize)
+            RecallButton(L10n.text("保存并 AI 整理")) {
+                guard canSubmit, session.eligibleForOrganization, !NoteEditSession.composing(in: session.window) else { return }
+                session.submission = .save(true)
+            }.disabled(!canSubmit || !session.eligibleForOrganization)
             Text(L10n.text("满 %@ 字时发送正文，生成摘要和标签", "\(NoteOrganization.minimum)"))
             if !feature.templates.isEmpty {
                 Divider()
@@ -187,21 +189,21 @@ struct NoteEditorControls<Extra: View>: View {
 
     private func submit() {
         guard canSubmit, !NoteEditSession.composing(in: session.window) else { return }
-        session.submission = .save(willOrganize)
+        session.submission = .save(false)
     }
 
     private var saveButton: some View {
         RecallButton(action: submit) {
-            Text(willOrganize ? L10n.text("保存并 AI 整理") : L10n.text("保存"))
+            Text(L10n.text("保存"))
                 .opacity(session.locked ? 0 : 1)
                 .overlay {
                     if session.locked {
-                        RecallLoading(willOrganize ? L10n.text("正在保存并整理笔记") : L10n.text("正在保存笔记")).controlSize(.mini)
+                        RecallLoading(organizing ? L10n.text("正在保存并整理笔记") : L10n.text("正在保存笔记")).controlSize(.mini)
                     }
                 }
         }
         .buttonStyle(PrimaryButton()).fixedSize()
-        .recallHelp(willOrganize ? L10n.text("保存并发送本条正文给 AI 生成摘要和标签，可在 AI 整理菜单关闭") : L10n.text("保存笔记"), shortcut: "⌘S · " + shortcuts[.submit].hint)
+        .recallHelp(L10n.text("保存笔记"), shortcut: "⌘S · " + shortcuts[.submit].hint)
         .keyboardShortcut("s", modifiers: .command)
         .background {
             RecallButton(L10n.text("保存笔记"), action: submit).buttonStyle(FlatButton())

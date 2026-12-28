@@ -121,6 +121,10 @@ public struct SiteHistory: Sendable {
     public let day: [SiteHealth?]
     public let latency: [Int?]
 
+    package static func bucketDuration(day: Bool) -> TimeInterval {
+        day ? 24 * 60 : 60
+    }
+
     /// A site round is available when all its measured lines respond. Missing rounds remain gaps.
     package init(checks: [SiteCheck], monitored: Bool, now: Date, resumed: Date) {
         var hour = [SiteHealth?](repeating: nil, count: 60)
@@ -131,9 +135,9 @@ public struct SiteHistory: Sendable {
             let age = max(0, now.timeIntervalSince(check.date))
             let status = check.response.health
             if status == .failed { failures += 1 }
-            let slot = 59 - Int(age / 1440)
+            let slot = 59 - Int(age / Self.bucketDuration(day: true))
             if slot >= 0, status.rawValue < (day[slot]?.rawValue ?? Int.max) { day[slot] = status }
-            let minute = 59 - Int(age / 60)
+            let minute = 59 - Int(age / Self.bucketDuration(day: false))
             if minute >= 0 {
                 if status.rawValue < (hour[minute]?.rawValue ?? Int.max) { hour[minute] = status }
                 latency[minute] = check.response.code == nil ? nil : check.response.milliseconds

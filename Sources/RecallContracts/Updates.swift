@@ -14,8 +14,19 @@ package struct AppUpdate: Sendable, Equatable {
     }
 }
 
+package enum UpdateStage: Sendable {
+    case verifying, restarting
+}
+
+package enum UpdateError: Error {
+    case location, invalidPackage, restart, recovery, pendingWork
+}
+
 package protocol UpdateServing: Sendable {
     var currentVersion: String { get }
+    var repository: String { get }
     func check() async throws -> AppUpdate?
-    func download(_ update: AppUpdate, to destination: URL) async throws
+    func install(_ update: AppUpdate,
+                 progress: @MainActor @Sendable (UpdateStage) throws -> Void,
+                 relaunch: @MainActor @Sendable (URL) async throws -> Void) async throws
 }

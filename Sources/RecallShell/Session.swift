@@ -341,10 +341,34 @@ final class Session {
         presentSelection()
     }
 
+    func checkForCapture() throws {
+        if panel != nil || capturing || screenshotPanel != nil || assistantPanel != nil ||
+            temporaryNotePanel != nil || !selectedTexts.isEmpty {
+            throw UpdateError.pendingWork
+        }
+    }
+
     // Loading and notification listeners belong to the session even if the
     // first window closes while the database is still opening.
     func startSession(using start: @escaping @Sendable () async throws -> Workspace) {
         guard workspace == nil, !loading else { return }
+        if AppRestart.waitingForPreviousInstance {
+            loading = true
+            Task {
+                // The previous instance owns the database, shortcuts and scheduled work until it exits.
+                let deadline = ContinuousClock.now + .seconds(30)
+                while AppRestart.waitingForPreviousInstance {
+                    guard ContinuousClock.now < deadline else {
+                        NSApp.terminate(nil)
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                loading = false
+                startSession(using: start)
+            }
+            return
+        }
         notifications.openCountdown = { [weak self] in self?.openWorkspace?() }
         notifications.install()
         installShortcut()

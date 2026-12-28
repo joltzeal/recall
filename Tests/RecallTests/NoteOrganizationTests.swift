@@ -19,7 +19,7 @@ private actor NoteModel: TextGeneration {
     }
 }
 
-@Test @MainActor func automaticNoteOrganizationIsAtomicAndKeepsPersonalMetadata() async throws {
+@Test @MainActor func explicitNoteOrganizationIsAtomicAndKeepsPersonalMetadata() async throws {
     let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
     let ai = NoteModel()
@@ -30,7 +30,7 @@ private actor NoteModel: TextGeneration {
     draft.values["tags"] = "临时 私有分类"
     draft.values["summary"] = "私有摘要"
     let session = NoteEditSession(draft)
-    let saved = try #require(await session.save(in: workspace))
+    let saved = try #require(await session.save(in: workspace, organize: true))
     #expect(await ai.usedOnlyBody)
     #expect(saved.revision == 1)
     #expect(saved.tags == ["临时", "私有分类"])
@@ -46,7 +46,7 @@ private actor NoteModel: TextGeneration {
     #expect(await ai.calls == 1)
     session.accept(retagged)
     session.draft.values["body"] = body + "修改"
-    let updated = try #require(await session.save(in: workspace))
+    let updated = try #require(await session.save(in: workspace, organize: true))
     #expect(updated.revision == 3 && updated.values["insight"] == "整理后的摘要")
     #expect(await ai.calls == 2)
     let restarted = try Composition.assemble(Composition.builtins, file: file, embedding: nil)
@@ -62,7 +62,7 @@ private actor NoteModel: TextGeneration {
     session.accept(updated)
     await ai.disconnect()
     session.draft.values["body"] = body + "离线"
-    let offline = try #require(await session.save(in: workspace))
+    let offline = try #require(await session.save(in: workspace, organize: true))
     #expect(offline.values["body"] == body + "离线")
     #expect(offline.values["insight"] == nil && offline.values["insightTags"] == nil)
     #expect(offline.tags == updated.tags && offline.values["summary"] == "私有摘要")
@@ -70,21 +70,44 @@ private actor NoteModel: TextGeneration {
     let restore = NoteEditSession(try offline.restoring(saved), restoredFrom: 1, current: offline)
     let restored = try #require(await restore.save(in: workspace))
     #expect(restored.values == saved.values)
-    #expect(await ai.calls == 4)
+    #expect(await ai.calls == 3)
 }
 
 @Test @MainActor func quickNoteKeepsManualTagsAndRespectsOrganizationChoice() async throws {
     let ai = NoteModel()
     let workspace = try Composition.assemble(Composition.builtins, file: nil, ai: ai, embedding: nil)
     var input = QuickCaptureInput(text: "临时记录" + String(repeating: " ", count: 350), selection: .notes, tags: "#临时，私有")
-    let short = try await input.save(in: workspace, organize: true)
+    input.organizeNote = true
+    let short = try await input.save(in: workspace)
     #expect(short.tags == ["临时", "私有"] && short.values["insight"] == nil)
     input.text = String(repeating: "正文材料", count: 100)
-    _ = try await input.save(in: workspace, organize: false)
+    #expect(!input.organizeNote)
+    _ = try await input.save(in: workspace)
     _ = try await workspace.save(workspace.capture(input.text, kind: .notes))
     #expect(await ai.calls == 0)
-    let long = try await input.save(in: workspace, organize: true)
+    input.organizeNote = true
+    let long = try await input.save(in: workspace)
     #expect(await ai.calls == 1)
     #expect(long.tags == short.tags && long.noteTags.contains("书架索引"))
     #expect(await ai.usedOnlyBody)
+}
+
+@Test @MainActor func ordinaryNoteSavesNeverRequestAnalysis() async throws {
+    let ai = NoteModel()
+    let workspace = try Composition.assemble(Composition.builtins, file: nil, ai: ai, embedding: nil)
+    let body = String(repeating: "正文材料", count: 100)
+    let session = NoteEditSession(try workspace.capture(body, kind: .notes))
+    let first = try #require(await session.save(in: workspace))
+    #expect(first.values["insight"] == nil)
+    session.accept(first)
+    session.draft.values["body"] = body + "追加"
+    let second = try #require(await session.save(in: workspace))
+    #expect(second.values["insight"] == nil)
+    #expect(await ai.calls == 0)
+    var quick = QuickCaptureInput(text: body, selection: .notes)
+    quick.organizeNote = true
+    quick.selection = .tasks
+    quick.selection = .notes
+    _ = try await quick.save(in: workspace)
+    #expect(await ai.calls == 0)
 }

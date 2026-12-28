@@ -987,7 +987,7 @@ private actor FirstReadSuspended: ContentProvider {
     #expect(input.analyzeLink)
     input.analyzeLink = false
     input.text += "?page=2"
-    let saved = try await input.save(in: w, organize: false)
+    let saved = try await input.save(in: w)
     let read = try await completedWeb(w, saved.id)
     #expect(read.values["sourceText"] == nil && read.values["sourceDescription"] == "数据库")
     #expect(try await w.search("简短的公开资料").isEmpty)

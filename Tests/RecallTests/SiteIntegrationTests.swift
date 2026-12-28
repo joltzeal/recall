@@ -61,10 +61,29 @@ import RecallComposition
     item.remote = "https://archive.example.org"
     item.starred = true
     item = try await desk.service.save(item)
-    model.openSites(scope: .environment(group.id))
+    var unassigned = SiteRecord()
+    unassigned.name = "未分组站点"
+    unassigned.local = "http://fixture.local"
+    unassigned.monitored = false
+    unassigned = try await desk.service.save(unassigned)
+    model.openSites(scope: .environment(group.id), selecting: item.id, day: true)
     let monitor = try #require(model.sitePage)
     await monitor.reload()
     #expect(monitor.monitoring && monitor.scoped.map(\.id) == [item.id])
+    #expect(monitor.day && monitor.detail?.id == item.id)
+    #expect(monitor.monitorGroups.map(\.value) == [nil, group.id])
+    #expect(monitor.monitorGroups.flatMap { $0.reports.map(\.id) } == [unassigned.id, item.id])
+    #expect(monitor.monitorGroups.first?.reports.first?.overall.health == .paused)
+    let report = try #require(monitor.detail)
+    #expect(report.overall.health == .pending && report.overall.availability == nil)
+    for width: CGFloat in [214, 340, 720] {
+        let row = DashboardSiteRow(report: report, preference: .local, day: true, now: .now) {}
+        let view = NSHostingView(rootView: row.frame(width: width).recallAppearance())
+        view.layoutSubtreeIfNeeded()
+        #expect(view.fittingSize.width == width && view.fittingSize.height > SiteTheme.historyHeight)
+    }
+    monitor.selection = nil
+    #expect(monitor.monitoring && monitor.day && monitor.scope == .environment(group.id))
     await desk.reload()
     desk.show(.starred)
     desk.query = "档案"
@@ -108,6 +127,11 @@ import RecallComposition
     let line = RecallTrend.Series(values: [5, 10, nil, 0, nil], tint: DashboardTheme.mint)
     let segments = line.segments(in: CGSize(width: 100, height: 50), ceiling: 10)
     #expect(segments == [[CGPoint(x: 0, y: 25), CGPoint(x: 25, y: 0)], [CGPoint(x: 75, y: 50)]])
+    #expect(RecallHistoryStrip.index(at: 0, width: 180, count: 60) == 0)
+    #expect(RecallHistoryStrip.index(at: 179.9, width: 180, count: 60) == 59)
+    #expect(RecallHistoryStrip.index(at: 180, width: 180, count: 60) == nil)
+    #expect(RecallHistoryStrip.index(at: 10, width: 0, count: 60) == nil)
+    #expect(RecallHistoryStrip.index(at: 10, width: 180, count: 0) == nil)
     let strip = RecallHistoryStrip(colors: [nil, Palette.gold, DashboardTheme.mint, nil])
     #expect(NSHostingView(rootView: strip.frame(width: 100)).fittingSize.height == SiteTheme.historyHeight)
 }

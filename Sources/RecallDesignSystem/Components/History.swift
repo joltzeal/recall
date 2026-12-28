@@ -2,16 +2,39 @@ import SwiftUI
 
 struct RecallHistoryStrip: View {
     let colors: [ThemeColor?]
+    var inspected: Binding<Int?>?
+
+    static func index(at x: CGFloat, width: CGFloat, count: Int) -> Int? {
+        guard width > 0, count > 0, x >= 0, x < width else { return nil }
+        return min(count - 1, Int(x / width * CGFloat(count)))
+    }
 
     var body: some View {
+        let selected = inspected?.wrappedValue
         Canvas { context, size in
             let stride = size.width / CGFloat(max(1, colors.count))
             let gap = min(2, stride * 0.3)
             for (index, color) in colors.enumerated() {
                 let rect = CGRect(x: stride * CGFloat(index) + gap / 2, y: 0, width: stride - gap, height: size.height)
-                context.fill(Path(roundedRect: rect, cornerRadius: gap), with: .style(color ?? Palette.outline))
+                let bar = Path(roundedRect: rect, cornerRadius: gap)
+                context.fill(bar, with: .style(color ?? Palette.outline))
+                if selected == index {
+                    context.stroke(bar, with: .style(Palette.ink), lineWidth: ControlMetrics.hairline)
+                }
             }
-        }.frame(height: SiteTheme.historyHeight)
+        }
+        .frame(height: SiteTheme.historyHeight)
+        .overlay {
+            if let inspected {
+                GeometryReader { geometry in
+                    Color.clear.contentShape(Rectangle()).recallHoverPosition { point in
+                        inspected.wrappedValue = point.flatMap {
+                            Self.index(at: $0.x, width: geometry.size.width, count: colors.count)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

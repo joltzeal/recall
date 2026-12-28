@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// The preview lives in the normal settings scroll view. All values are local to this visit.
@@ -494,3 +495,4 @@ struct AssistantSamples: View {
         }
     }
 }
+#endif

@@ -168,7 +168,7 @@ final class NoteEditSession {
         return NoteOrganization.applies(to: body)
     }
 
-    func save(in workspace: Workspace, organize: Bool = true) async -> WorkspaceRecord? {
+    func save(in workspace: Workspace, organize: Bool = false) async -> WorkspaceRecord? {
         guard canSave, !saving, !confirming, !Self.composing(in: window), !Task.isCancelled else { return nil }
         let snapshot = draft
         failure = nil

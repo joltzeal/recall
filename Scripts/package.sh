@@ -9,7 +9,7 @@ configuration=${1:-release}
 [[ "$configuration" == release || "$configuration" == debug ]] || exit 2
 
 version=${RECALL_VERSION:-$(rtk plutil -extract CFBundleShortVersionString raw Packaging/Info.plist)}
-repository=${RECALL_REPOSITORY:-${GITHUB_REPOSITORY:-}}
+repository=${RECALL_REPOSITORY-${GITHUB_REPOSITORY:-joltzeal/recall}}
 [[ "$version" =~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ]] || exit 2
 if [[ -n "$repository" ]]; then
   [[ "$repository" =~ '^[a-zA-Z0-9-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$' ]] || exit 2

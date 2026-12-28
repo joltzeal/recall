@@ -30,6 +30,7 @@ public struct RecallScenes: Scene {
                           desk: session.desk,
                           openProject: DirectoryAccess.openProject, openDirectory: DirectoryAccess.open)
                 .environment(\.countdownScheduler, session.countdown)
+                .environment(\.updateRestart, UpdateRestart(check: session.checkForCapture, launch: AppRestart.launch))
                 .environment(\.unavailableShortcuts, session.unavailableShortcuts)
                 .environment(\.webNotice, session.webNotices.current)
                 .environment(\.temporaryNoteShortcutAvailable, session.temporaryNoteAvailable)

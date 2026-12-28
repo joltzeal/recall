@@ -12,7 +12,6 @@ struct PageContent: View {
     @FocusState private var capturing: Bool
     @State private var captureError: String?
     @State private var duplicate: WorkspaceRecord?
-    @AppStorage(NoteOrganization.preference) private var organizeNote = true
     var preferences = ListPreferences()
 
     @State var showCredentials = false
@@ -369,7 +368,7 @@ struct PageContent: View {
                 KeyHint(text: shortcuts[.capture].hint).recallHelp(L10n.text("全局快速记录"))
             }
             CaptureTypeSelect(workspace: model.workspace, input: $bound.quickInput)
-            QuickNoteOptions(input: $bound.quickInput, organize: $organizeNote, workspace: model.workspace)
+            QuickNoteOptions(input: $bound.quickInput, workspace: model.workspace)
             IconButton("ArrowRight", L10n.text("添加记录")) { submit() }
                 .disabled(model.quickInput.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }.disabled(model.busy).padding(.horizontal, ControlMetrics.fieldInset).frame(minHeight: ControlMetrics.quickHeight)
@@ -381,7 +380,7 @@ struct PageContent: View {
         guard !model.busy, !NoteEditSession.composing() else { return }
         captureError = nil
         let snapshot = model.quickInput
-        let organize = organizeNote && snapshot.longNote && model.workspace.ai != nil
+        let organize = snapshot.organizeNote && snapshot.longNote && model.workspace.ai != nil
         model.busy = true
         Task {
             defer {
@@ -389,7 +388,7 @@ struct PageContent: View {
                 if captureError != nil { capturing = true }
             }
             do {
-                let saved = try await snapshot.save(in: model.workspace, organize: organize)
+                let saved = try await snapshot.save(in: model.workspace)
                 model.quickInput = QuickCaptureInput()
                 if feature.layout == .inbox, let type = model.route.inboxType, type != saved.id.feature {
                     model.route.inboxType = nil

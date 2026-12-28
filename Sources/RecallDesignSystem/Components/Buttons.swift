@@ -171,6 +171,15 @@ private struct RailHelp: ViewModifier {
 extension View {
     func recallRailHelp(_ title: String) -> some View { modifier(RailHelp(title: title)) }
 
+    func recallHoverPosition(_ update: @escaping (CGPoint?) -> Void) -> some View {
+        onContinuousHover { phase in
+            switch phase {
+            case .active(let point): update(point)
+            case .ended: update(nil)
+            }
+        }
+    }
+
     func recallHover(_ hovered: Binding<Bool>, enabled: Bool) -> some View {
         onHover { hovered.wrappedValue = enabled && $0 }
             .onChange(of: enabled) { if !enabled { hovered.wrappedValue = false } }

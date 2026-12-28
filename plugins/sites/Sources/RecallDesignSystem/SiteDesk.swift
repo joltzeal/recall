@@ -35,6 +35,14 @@ final class SiteDesk {
 
     func environment(_ id: UUID?) -> SiteEnvironment? { environments.first { $0.id == id } }
 
+    var monitorGroups: [(value: UUID?, title: String, reports: [SiteReport])] {
+        let grouped = Dictionary(grouping: reports, by: \.site.environment)
+        return choices.compactMap { choice in
+            guard let sites = grouped[choice.value] else { return nil }
+            return (choice.value, choice.title, sites)
+        }
+    }
+
     var scoped: [SiteReport] {
         reports.filter { report in
             let site = report.site

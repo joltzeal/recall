@@ -6,7 +6,6 @@ struct ModuleSettings: View {
     let layout: FeatureLayout
     @Binding var grouped: Bool
     private var preferences = ListPreferences()
-    @AppStorage(NoteOrganization.preference) private var organize = true
 
     init(model: Workbench, layout: FeatureLayout, grouped: Binding<Bool>) {
         self.model = model
@@ -45,12 +44,6 @@ struct ModuleSettings: View {
                 if layout == .tasks {
                     SettingToggle(L10n.text("显示所属项目"), L10n.text("在待办标题旁显示关联的项目名称。"),
                                   isOn: preferences.$showTaskProject)
-                }
-            }
-            if layout == .notes && model.workspace.ai != nil {
-                SettingsGroup(L10n.text("写作")) {
-                    SettingToggle(L10n.text("默认勾选 AI 整理"), L10n.text("正文满 %@ 字时，勾选后保存会将正文发送给 AI 生成摘要和标签。", "\(NoteOrganization.minimum)"),
-                                  isOn: $organize)
                 }
             }
         case .bookmarks:

@@ -93,7 +93,14 @@ import RecallPlatform
     #expect(SettingsPage.preferred(in: projects, for: "项目", selection: .general)?.id == .module(.projects))
     #expect(!pages.contains { $0.matches("无匹配设置") })
     let minimal = SettingsPage.pages(in: try Workspace([]), hasAssistant: false)
-    #expect(minimal.map(\.id) == [.general, .colors, .shortcuts, .plugins, .components])
+    var expected: [SettingsPage.ID] = [.general, .updates, .colors, .shortcuts, .plugins]
+    #if DEBUG
+    expected.append(.components)
+    #endif
+    #expect(minimal.map(\.id) == expected)
+    for query in ["软件更新", "在线更新", "检查更新", "安装并重启", "当前版本", "GitHub Releases", "software updates"] {
+        #expect(minimal.filter { $0.matches(query) }.map(\.id) == [.updates])
+    }
     for query in ["添加插件文件", "凭据库", "站点面板", "Nexus Vault", "插件 权限"] {
         #expect(pages.filter { $0.matches(query) }.map(\.id) == [.plugins])
     }
@@ -101,12 +108,16 @@ import RecallPlatform
     for query in ["配色方案", "项目配色", "外观 主题", "松石", "aquarium"] {
         #expect(pages.filter { $0.matches(query) }.map(\.id) == [.colors])
     }
+    #if DEBUG
     #expect(pages.first { $0.id == .components }?.section == L10n.text("开发"))
     #expect(pages.filter { $0.matches("组件预览") }.map(\.id) == [.components])
     #expect(pages.filter { $0.matches("下拉 菜单") }.map(\.id) == [.components])
     #expect(pages.filter { $0.matches("alert") }.map(\.id) == [.components])
     #expect(pages.filter { $0.matches("Toast 提示") }.map(\.id) == [.components])
     #expect(pages.filter { $0.matches("动效 音效") }.map(\.id) == [.components])
+    #else
+    #expect(!pages.contains { $0.section == L10n.text("开发") || $0.matches("组件预览") || $0.matches("Gallery") })
+    #endif
     #expect(pages.first { $0.matches("操作音效") }?.destination(for: "操作音效") == .feedback)
 }
 
@@ -251,6 +262,25 @@ import RecallPlatform
     let fallback = Workbench(workspace, defaults: defaults)
     await fallback.load(fallback.request)
     #expect(fallback.current?.id == pinned.id)
+}
+
+@Test @MainActor func updateRestartWaitsForDrafts() throws {
+    let workspace = try Composition.assemble(Composition.builtins, file: nil)
+    let model = Workbench(workspace)
+    #expect(!model.hasUnfinishedWork)
+    model.quickInput.text = "草稿"
+    #expect(model.hasUnfinishedWork)
+    model.quickInput.text = ""
+    let notes = try #require(workspace.feature(.notes))
+    model.sheet = .edit(notes.draft(text: "未保存的笔记"))
+    #expect(model.hasUnfinishedWork)
+    let desk = AssistantDesk(workspace: workspace, service: try #require(workspace.assistant))
+    #expect(!desk.hasUnfinishedWork)
+    let input = desk.inputFor(UUID(), quick: true)
+    input.text = "待发送"
+    #expect(desk.hasUnfinishedWork)
+    input.text = ""
+    #expect(!desk.hasUnfinishedWork)
 }
 
 @Test @MainActor func settingsPanelFitsWorkspaceSizes() async throws {

@@ -167,7 +167,7 @@ private actor PostAnalysis: TextGeneration, DecisionServing {
     settings.policy.projects = [project.id.key]
     let input = QuickCaptureInput(text: address)
     #expect(input.analyzeLink)
-    let saved = try await input.save(in: w, organize: false)
+    let saved = try await input.save(in: w)
     let analyzed = try await completedWeb(w, saved.id)
     #expect(analyzed.values["webCategory"] == "自然" && analyzed.resourceProjects.isEmpty)
     #expect(await ai.analyses == 1)
@@ -183,7 +183,7 @@ private actor PostAnalysis: TextGeneration, DecisionServing {
     gate.settings.webEnabled = false
     let other = try Composition.assemble(Composition.builtins, file: nil, ai: ai, embedding: nil, providers: [provider],
                                          decision: ai, collectionAI: gate, webSettings: settings)
-    let cached = try await completedWeb(other, input.save(in: other, organize: false).id)
+    let cached = try await completedWeb(other, input.save(in: other).id)
     #expect(cached.postText.contains("海风与松柏") && cached.values["insight"] == nil)
     #expect(await ai.analyses == 1)
     gate.settings.webEnabled = true

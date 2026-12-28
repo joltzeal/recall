@@ -61,19 +61,24 @@ package struct ScreenshotCapture: View {
 }
 
 struct QuickCaptureInput {
-    var text = ""
-    var selection: FeatureLayout?
+    var text = "" {
+        didSet { if text != oldValue { organizeNote = false } }
+    }
+    var selection: FeatureLayout? {
+        didSet { if selection != oldValue { organizeNote = false } }
+    }
+    var organizeNote = false
     var analyzeLink = true
     var tags = ""
 
     var longNote: Bool { kind == .notes && NoteOrganization.applies(to: text) }
 
-    func save(in workspace: Workspace, organize: Bool) async throws -> WorkspaceRecord {
+    func save(in workspace: Workspace) async throws -> WorkspaceRecord {
         var pending = kind == .bookmarks ? try await workspace.collectionDraft(.text(text))
             : try workspace.capture(text, kind: kind)
         pending.analyzeWebPage = kind == .bookmarks && analyzeLink && pending.values["url"] != nil
         if kind == .notes, !tags.isEmpty { pending.values["tags"] = tags }
-        return try await workspace.saveCapture(pending, organizingNote: organize && longNote)
+        return try await workspace.saveCapture(pending, organizingNote: organizeNote && longNote)
     }
 
     var kind: FeatureLayout {
@@ -99,7 +104,6 @@ struct CaptureTypeSelect: View {
 
 struct QuickNoteOptions: View {
     @Binding var input: QuickCaptureInput
-    @Binding var organize: Bool
     let workspace: Workspace
     @State private var editingTags = false
 
@@ -118,7 +122,7 @@ struct QuickNoteOptions: View {
                     .onSubmit { editingTags = false }
             }
             if workspace.ai != nil && input.longNote {
-                RecallCheckbox(L10n.text("AI 整理"), isOn: $organize).fixedSize()
+                RecallCheckbox(L10n.text("AI 整理"), isOn: $input.organizeNote).fixedSize()
                     .recallHelp(L10n.text("保存时发送本条正文给 AI 生成摘要和标签"))
             }
         }
@@ -157,7 +161,6 @@ public struct QuickCaptureView: View {
     @State private var failure: String?
     let compact: Bool
     @State private var input = QuickCaptureInput()
-    @AppStorage(NoteOrganization.preference) private var organize = true
     @State private var busy = false
     @State private var confirmDiscard = false
     @FocusState private var focused: Bool
@@ -186,7 +189,7 @@ public struct QuickCaptureView: View {
                     if let capture, capture.desk != nil {
                         IconButton("key", L10n.text("快速新建凭据")) { capture.begin() }
                     }
-                    QuickNoteOptions(input: $input, organize: $organize, workspace: workspace)
+                    QuickNoteOptions(input: $input, workspace: workspace)
                     RecallButton { submit() } label: {
                         Text(L10n.text("保存")).opacity(busy ? 0 : 1).overlay {
                             if busy { RecallLoading(L10n.text("正在保存")).controlSize(.mini) }
@@ -252,12 +255,11 @@ public struct QuickCaptureView: View {
     private func submit() {
         guard !busy, !confirmDiscard, !NoteEditSession.composing() else { return }
         let snapshot = input
-        let requested = organize && snapshot.longNote
         busy = true
         Task {
             defer { busy = false }
             do {
-                _ = try await snapshot.save(in: workspace, organize: requested)
+                _ = try await snapshot.save(in: workspace)
                 saved()
             } catch {
                 failure = (error as? DuplicateBookmark)?.errorDescription ??

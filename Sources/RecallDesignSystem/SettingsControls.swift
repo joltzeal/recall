@@ -57,15 +57,10 @@ struct GeneralSettings: View {
     @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.system
 
     var body: some View {
-        SettingsGroup(L10n.text("语言与更新")) {
+        SettingsGroup(L10n.text("语言")) {
             SettingRow(L10n.text("语言"), L10n.text("重新打开 Recall 后生效。")) {
                 RecallSelect(title: L10n.text("语言"), selection: $language,
                              options: [(.system, L10n.text("跟随系统")), (.english, "English"), (.chinese, "简体中文")])
-            }
-            if let service = model.workspace.updates {
-                UpdateSettings(service: service)
-            } else {
-                SettingRow(L10n.text("软件更新"), L10n.text("请使用配置了 GitHub 仓库的发行版。")) { EmptyView() }
             }
         }
         SettingsGroup(L10n.text("启动")) {

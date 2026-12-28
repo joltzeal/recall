@@ -15,7 +15,7 @@ package struct GitHubUpdates: UpdateServing {
         let assets: [Asset]
     }
 
-    private let repository: String
+    package let repository: String
     package let currentVersion: String
 
     package init?(bundle: Bundle) {
@@ -86,9 +86,23 @@ package struct GitHubUpdates: UpdateServing {
         return try parse(data)
     }
 
-    package func download(_ update: AppUpdate, to destination: URL) async throws {
+    package func install(_ update: AppUpdate,
+                         progress: @MainActor @Sendable (UpdateStage) throws -> Void,
+                         relaunch: @MainActor @Sendable (URL) async throws -> Void) async throws {
+        let installer = try AppInstallation(target: Bundle.main.bundleURL, source: self)
+        let scratch = try PluginArchive.scratch()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let image = scratch.appending(path: "update.dmg")
+        try await download(update, to: image)
+        try Task.checkCancellation()
+        try await progress(.verifying)
+        try await installer.install(image: image, version: update.version, progress: progress, relaunch: relaunch)
+    }
+
+    private func download(_ update: AppUpdate, to destination: URL) async throws {
         // Derive the asset URL from the same repository used for the version check.
-        guard Self.components(update.version) != nil, update.filename == Self.filename(update.version),
+        guard let latest = Self.components(update.version), let current = Self.components(currentVersion),
+              current.lexicographicallyPrecedes(latest), update.filename == Self.filename(update.version),
               let url = URL(string: "https://github.com/\(repository)/releases/download/v\(update.version)/\(update.filename)") else {
             throw WorkspaceError.unavailable
         }
