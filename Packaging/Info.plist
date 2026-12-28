@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleIdentifier</key><string>local.recall.workspace</string>
+    <key>CFBundleIconName</key><string>Recall</string>
+    <key>CFBundleIconFile</key><string>Recall.icns</string>
+    <key>CFBundleName</key><string>Recall</string>
+    <key>CFBundleExecutable</key><string>Recall</string>
+    <key>CFBundleVersion</key><string>16</string>
+    <key>CFBundleShortVersionString</key><string>0.8.4</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.recall.dashboard-widget</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeDescription</key><string>Recall dashboard widget</string>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.recall.kanban-card</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeDescription</key><string>Recall kanban card</string>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.recall.collection-stack</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeDescription</key><string>Recall collection card</string>
+        </dict>
+    </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>local.recall.task-completion</string>
+            <key>CFBundleURLSchemes</key><array><string>recall-task</string></array>
+        </dict>
+    </array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Check availability and response times for local sites you enable in the Sites panel.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key><true/>
+    </dict>
+    <key>NSAppleEventsUsageDescription</key><string>Read the title and URL of the active browser tab when you use the bookmark shortcut.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Record a voice note when you click the microphone.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Transcribe speech into editable notes on this Mac.</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

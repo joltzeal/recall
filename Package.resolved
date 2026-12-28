@@ -1,0 +1,23 @@
+{
+  "originHash" : "7ab5b82444d0dc57ffd9e8fb036a677b7c2dd4f79f4186d38cb0804cf1069a19",
+  "pins" : [
+    {
+      "identity" : "grdb.swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/groue/GRDB.swift.git",
+      "state" : {
+        "revision" : "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d",
+        "version" : "7.12.1"
+      }
+    },
+    {
+      "identity" : "shadkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jasonkneen/ShadKit.git",
+      "state" : {
+        "revision" : "6d342802fb38fa1535e7c13a72375bb694db4a96"
+      }
+    }
+  ],
+  "version" : 3
+}

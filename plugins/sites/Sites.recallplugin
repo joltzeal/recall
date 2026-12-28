@@ -1,0 +1,11 @@
+{
+  "id": "local.recall.sites",
+  "name": "站点面板",
+  "version": "1.0.0",
+  "protocol": { "major": 2, "minor": 0 },
+  "runtime": { "kind": "host", "platform": "macos", "entry": "sites" },
+  "permissions": ["extension.page", "sites.monitor"],
+  "contributes": {
+    "pages": [{ "id": "home", "title": "站点面板" }]
+  }
+}

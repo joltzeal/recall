@@ -1,0 +1,76 @@
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify project authorship
+        shell: bash
+        run: |
+          revision="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            revision="${{ github.event.pull_request.head.sha }}"
+          fi
+          git log "$revision" --format='%ae%n%(trailers:key=Co-authored-by,valueonly)' |
+            awk 'NF && $0 != "joltzeal@gmail.com" { print "Unexpected author or co-author in Git history"; exit 1 }'
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "RECALL_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Check architecture and resources
+        run: python3 Scripts/check-boundaries.py
+      - name: Test workspace in English and Simplified Chinese
+        run: |
+          # AppKit tests share the main thread, pasteboard and window focus.
+          RECALL_LANGUAGE=en swift test --disable-automatic-resolution --no-parallel
+          RECALL_LANGUAGE=zh-Hans swift test --skip-build --no-parallel
+      - name: Test standalone plugin
+        run: swift test --package-path plugins/nexus-vault
+      - name: Build and verify disk image
+        env:
+          RECALL_DMG: '1'
+        run: zsh Scripts/package.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Recall-macOS
+          path: |
+            .build/distribution/Recall-*.dmg
+            .build/distribution/Recall-*.dmg.sha256
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Recall-macOS
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check Recall-*.dmg.sha256
+          gh release create "$GITHUB_REF_NAME" Recall-*.dmg Recall-*.dmg.sha256 \
+            --verify-tag --title "Recall ${GITHUB_REF_NAME#v}" --generate-notes

@@ -1,0 +1,26 @@
+{
+  "fill": {
+    "solid": "srgb:0.055,0.059,0.075,1.000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Recall.png",
+          "name": "Recall",
+          "position": {
+            "scale": 1.16,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

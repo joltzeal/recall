@@ -1,0 +1,30 @@
+{
+  "id": "dev.ameno.nexus-vault",
+  "name": "Nexus Vault",
+  "version": "0.12.0",
+  "protocol": { "major": 2, "minor": 0 },
+  "runtime": { "kind": "executable", "entry": "bin/nexus-vault", "platform": "macos", "arch": "arm64" },
+  "permissions": ["extension.page", "storage.private", "network.request", "secrets.private"],
+  "optionalPermissions": ["search.provide", "url.open", "record.read", "note.propose", "bookmark.propose"],
+  "contributes": {
+    "pages": [{ "id": "home", "title": "Nexus Vault", "icon": "folder" }],
+    "settings": [{ "id": "server", "type": "httpsOrigin", "title": "服务地址" }],
+    "commands": [
+      { "id": "capture", "title": "保存到 Nexus Vault 闪存", "input": ["url", "title"] },
+      { "id": "search", "title": "搜索已缓存的资源" },
+      { "id": "online-search", "title": "在线搜索 Nexus Vault" }
+    ],
+    "actions": [
+      {
+        "id": "send-bookmark",
+        "placement": "record.action",
+        "title": "发送到 Nexus Vault 闪存",
+        "icon": "bookmark",
+        "recordTypes": ["bookmark"],
+        "fields": ["title", "url", "revision"],
+        "requires": ["record.read"]
+      }
+    ],
+    "search": { "id": "resources", "title": "Nexus Vault", "action": "search", "localOnly": true, "defaultEnabled": false }
+  }
+}

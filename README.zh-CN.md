@@ -1,0 +1,73 @@
+# Recall
+
+[English](README.md) · 简体中文
+
+Recall 是一款本地优先的 macOS 个人工作台。项目笔记、待办、文档和收藏集中在一起。重新打开项目时，可以查看上次进度、最近变化和下一步安排。
+
+## 功能
+
+- **项目**　关联本地文件夹，记录进度，比较项目文档的历史版本。
+- **待办**　在今天和计划中安排任务，用看板调整状态，用甘特图查看时间线。
+- **笔记**　通过菜单栏随手记录，编辑 Markdown，添加截图，恢复历史版本。
+- **收藏**　保存网址、文字和文件，按项目、文件夹或标签整理，跨模块搜索资料。
+- **看板**　按需排列日程、世界时钟、番茄钟和习惯等组件。
+- **可选服务**　通过本机 Magpie 网关使用 AI 功能，按需安装凭据库和站点面板插件。
+
+## 安装
+
+从本仓库的 **Releases** 页面下载适用于 Apple 芯片的磁盘映像及配套的 `.sha256` 文件。系统要求为 macOS 14 或更高版本。在下载目录运行以下命令校验安装包。
+
+```sh
+shasum -a 256 -c Recall-*.dmg.sha256
+```
+
+打开磁盘映像，将 **Recall** 拖入「应用程序」。构建产物使用本地临时签名，首次打开时 macOS 可能需要在「系统设置 → 隐私与安全性」中确认。
+
+在「设置 → 通用 → 语言与更新」选择英文、简体中文或跟随系统。重新打开 Recall 后生效。系统首选语言均未受支持时使用英文。
+
+## 快速上手
+
+1. 创建项目，或把本地文件夹拖入项目页。
+2. 新建一条待办并安排到今天。通过菜单栏快速记录笔记或收藏。
+3. 在收集箱中把未归类记录分配给项目。按标题、正文或标签搜索。
+4. 需要扩展功能时，打开「设置 → 插件 → 添加插件文件」，核对权限并安装。仓库包含[凭据库](plugins/credentials/Credentials.recallplugin)和[站点面板](plugins/sites/Sites.recallplugin)清单。
+
+## 数据与网络
+
+工作台数据库位于 `~/Library/Application Support/Recall/workspace.sqlite`。开发版也使用此位置。备份时请先退出 Recall，再复制整个工作台文件夹。
+
+读取网页、监控站点、请求模型和检查更新会访问网络。启用 AI 任务前，请检查所选材料与自动化设置。服务商和密钥由 Magpie 管理，在 Recall 中选择模型。本机网关默认使用回环地址的 `3425` 端口。开发时可通过启动环境变量 `RECALL_MAGPIE_PORT` 和 `RECALL_MAGPIE_TOKEN` 指定端口与令牌。
+
+## 从源码构建
+
+在 macOS 上安装 Xcode 26.4 或更高版本、Swift 6.3 或更高版本，以及 Python 3。用 Xcode 打开 [Package.swift](Package.swift)，或在仓库根目录运行以下命令。SwiftPM 会在首次构建时下载锁定版本的依赖。
+
+```sh
+swift package resolve
+python3 Scripts/check-boundaries.py
+swift test
+swift test --package-path plugins/nexus-vault
+zsh Scripts/package.sh release
+```
+
+应用输出到 `.build/Recall.app`。使用 `swift run Recall` 启动开发版。运行 `RECALL_LANGUAGE=en swift test` 验证英文界面，替换为 `zh-Hans` 可验证简体中文。
+
+| 目录 | 用途 |
+| --- | --- |
+| [Sources](Sources/) | Swift 模块、界面组件和多语言资源 |
+| [Tests](Tests/) | 功能测试与集成测试 |
+| [plugins](plugins/) | 插件源码、原生适配层和宿主插件清单 |
+| [Packaging](Packaging/) | 应用信息、权限说明和图标 |
+| [Scripts](Scripts/) | 架构检查与 macOS 打包脚本 |
+
+## 发布与在线更新
+
+GitHub Actions 在推送代码或提交拉取请求时核对提交作者，运行中英文测试并构建应用。工作流只接受下方作者的提交。推送 `v主版本.次版本.修订号` 格式的正式标签后，工作流会创建 GitHub Release，上传 DMG 和 SHA-256 校验文件。应用版本取自标签，更新源取自当前 GitHub 仓库。[构建工作流](.github/workflows/build.yml)
+
+在「设置 → 通用」点击「检查更新」，发现新版本后点击「下载更新」。Recall 从最新公开正式版下载适配当前架构的磁盘映像，并核对大小与 SHA-256 摘要。校验通过后 Finder 会显示该文件。退出 Recall，打开映像，替换「应用程序」中的旧版本。
+
+本地打包时，将 `RECALL_REPOSITORY` 设为公开 GitHub 仓库的 `所有者/仓库名`，运行 `RECALL_DMG=1 zsh Scripts/package.sh release`。版本默认取自 [Info.plist](Packaging/Info.plist)，可用 `RECALL_VERSION` 指定。磁盘映像输出至 `.build/distribution/`。
+
+## 作者
+
+[joltzeal@gmail.com](mailto:joltzeal@gmail.com)
