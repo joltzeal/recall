@@ -22,12 +22,16 @@ jobs:
       - name: Verify project authorship
         shell: bash
         run: |
+          # The first commit on the base history identifies the project author.
+          root=$(git rev-list --first-parent --max-parents=0 HEAD)
+          author=$(git show -s --format='%ae' "$root")
+          [[ -n "$author" ]]
           revision="$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             revision="${{ github.event.pull_request.head.sha }}"
           fi
           git log "$revision" --format='%ae%n%(trailers:key=Co-authored-by,valueonly)' |
-            awk 'NF && $0 != "joltzeal@gmail.com" { print "Unexpected author or co-author in Git history"; exit 1 }'
+            awk -v author="$author" 'NF && $0 != author { print "Unexpected author or co-author in Git history"; exit 1 }'
       - name: Validate release tag
         if: github.ref_type == 'tag'
         run: |

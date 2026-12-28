@@ -68,7 +68,7 @@ The app is written to `.build/Recall.app`. For a development run, use `swift run
 
 ## Releases and updates
 
-GitHub Actions checks commit authorship, runs the tests in both languages and builds the app on pushes and pull requests. The repository accepts commits from the author listed below. Push a stable tag in the form `vMAJOR.MINOR.PATCH` to publish a GitHub Release with the DMG and SHA-256 checksum. The tag supplies the app version. The workflow embeds the current GitHub repository as the update source. [Build workflow](.github/workflows/build.yml)
+GitHub Actions checks commit authorship, runs the tests in both languages and builds the app on pushes and pull requests. Push a stable tag in the form `vMAJOR.MINOR.PATCH` to publish a GitHub Release with the DMG and SHA-256 checksum. The tag supplies the app version. The workflow embeds the current GitHub repository as the update source. [Build workflow](.github/workflows/build.yml)
 
 In **Settings → General**, click **Check for updates**, then **Download update**. Recall checks the latest public stable release, downloads the matching disk image and verifies its size and SHA-256 digest. Finder shows the verified image. Quit Recall, open the image and replace the app in Applications.
 
@@ -76,4 +76,4 @@ To build a disk image locally, set `RECALL_REPOSITORY` to the public GitHub repo
 
 ## Author
 
-[joltzeal@gmail.com](mailto:joltzeal@gmail.com)
+[joltzeal](https://github.com/joltzeal)

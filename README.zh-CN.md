@@ -68,7 +68,7 @@ zsh Scripts/package.sh release
 
 ## 发布与在线更新
 
-GitHub Actions 在推送代码或提交拉取请求时核对提交作者，运行中英文测试并构建应用。工作流只接受下方作者的提交。推送 `v主版本.次版本.修订号` 格式的正式标签后，工作流会创建 GitHub Release，上传 DMG 和 SHA-256 校验文件。应用版本取自标签，更新源取自当前 GitHub 仓库。[构建工作流](.github/workflows/build.yml)
+GitHub Actions 在推送代码或提交拉取请求时核对提交作者，运行中英文测试并构建应用。推送 `v主版本.次版本.修订号` 格式的正式标签后，工作流会创建 GitHub Release，上传 DMG 和 SHA-256 校验文件。应用版本取自标签，更新源取自当前 GitHub 仓库。[构建工作流](.github/workflows/build.yml)
 
 在「设置 → 通用」点击「检查更新」，发现新版本后点击「下载更新」。Recall 从最新公开正式版下载适配当前架构的磁盘映像，并核对大小与 SHA-256 摘要。校验通过后 Finder 会显示该文件。退出 Recall，打开映像，替换「应用程序」中的旧版本。
 
@@ -76,4 +76,4 @@ GitHub Actions 在推送代码或提交拉取请求时核对提交作者，运�
 
 ## 作者
 
-[joltzeal@gmail.com](mailto:joltzeal@gmail.com)
+[joltzeal](https://github.com/joltzeal)
