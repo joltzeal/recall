@@ -190,7 +190,7 @@ private struct RowHoverKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var rowHovered: Bool {
         get { self[RowHoverKey.self] }
         set { self[RowHoverKey.self] = newValue }
@@ -256,6 +256,7 @@ private struct ControlFeedback<S: InsettableShape>: ViewModifier {
     var quiet = false
     var row = false
     var inline = false
+    var hoverFill: ThemeColor?
     enum Surface { case transparent, chip, action, primary, icon }
     var surface: Surface = .transparent
     @Environment(\.isEnabled) private var enabled
@@ -277,7 +278,7 @@ private struct ControlFeedback<S: InsettableShape>: ViewModifier {
         if surface == .primary { return Palette.primary }
         if enabled && pressed { return Palette.pressed }
         if selected { return Palette.selected }
-        if highlighted { return surface == .transparent || surface == .icon ? Palette.hover : Palette.selected }
+        if highlighted { return hoverFill ?? (surface == .transparent || surface == .icon ? Palette.hover : Palette.selected) }
         switch surface {
         case .action: return Palette.action
         case .chip: return Palette.section
@@ -312,11 +313,14 @@ struct FlatButton: ButtonStyle {
     let size: Size
     let selected: Bool
     let radius: CGFloat
+    let hoverFill: ThemeColor?
 
-    init(_ size: Size = .standard, selected: Bool = false, radius: CGFloat = ControlMetrics.radius) {
+    init(_ size: Size = .standard, selected: Bool = false, radius: CGFloat = ControlMetrics.radius,
+         hoverFill: ThemeColor? = nil) {
         self.size = size
         self.selected = selected
         self.radius = radius
+        self.hoverFill = hoverFill
     }
 
     func makeBody(configuration: Configuration) -> some View {
@@ -329,6 +333,7 @@ struct FlatButton: ButtonStyle {
             .frame(minHeight: padded ? height : nil)
             .modifier(ControlFeedback(shape: shape, pressed: configuration.isPressed, selected: selected,
                                       quiet: size == .quiet, row: size == .row, inline: size == .inline,
+                                      hoverFill: hoverFill,
                                       surface: size == .chip ? .chip : size == .icon ? .icon : .transparent))
     }
 }
@@ -411,8 +416,10 @@ struct Pill: ButtonStyle {
     var tab = false
     var iconOnly = false
     var compact = false
+    var fillsWidth = false
 
     private var horizontalInset: CGFloat {
+        if fillsWidth { return ControlMetrics.labelSpacing }
         if compact { return ControlMetrics.compactPillInset }
         if iconOnly { return ControlMetrics.inset }
         return tab ? ControlMetrics.tabInset : 12
@@ -425,9 +432,11 @@ struct Pill: ButtonStyle {
             .foregroundStyle(selected ? selectedInk : Palette.secondary)
             .lineLimit(1)
             .padding(.horizontal, horizontalInset)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
             .frame(height: compact ? ControlMetrics.height : ControlMetrics.toolbarHeight)
             .modifier(ControlFeedback(shape: RoundedRectangle(cornerRadius: ControlMetrics.rowRadius, style: .continuous),
                                       pressed: configuration.isPressed, selected: selected,
+                                      hoverFill: fillsWidth ? Palette.conversationHover : nil,
                                       surface: tab ? .transparent : .action))
             .recallAnimation(Motion.selection, value: selected)
             .transaction(value: selected) { transaction in

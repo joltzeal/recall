@@ -2,6 +2,7 @@ import SwiftUI
 import RecallContracts
 
 struct ModuleSettings: View {
+    @Environment(\.conversationCenter) private var conversations
     let model: Workbench
     let layout: FeatureLayout
     @Binding var grouped: Bool
@@ -61,6 +62,7 @@ struct ModuleSettings: View {
                 DashboardWidgetOptions(model: model, inMenu: false)
             }.id(SettingsPage.Anchor.widgets)
         case .tools:
+            if let conversations { IslandSettings(center: conversations) }
             SettingsGroup(L10n.text("项目工具")) {
                 SettingToggle(L10n.text("显示来源"), L10n.text("显示本机检测到的应用、命令行和配置来源。"),
                               isOn: preferences.$showAgentSources)

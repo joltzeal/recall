@@ -927,6 +927,7 @@ struct WorkspacePageError: View {
 public typealias PluginActivation = @MainActor (Set<HostPlugin>) -> (VaultDesk?, (any SiteServing)?)
 
 public struct WorkspaceView: View {
+    @Environment(\.conversationCenter) private var conversations
     @Binding private var credentialRequest: UUID?
     @Binding private var settingsRequested: Bool
     private let credentials: VaultDesk?
@@ -936,7 +937,7 @@ public struct WorkspaceView: View {
     @State private var model: Workbench
     @AppStorage("recall.board.grouped") private var grouped = false
     @Environment(\.countdownScheduler) private var countdownScheduler
-    @Environment(\.webNotice) private var webNotice
+    @Environment(\.webNotices) private var webNotices
     @Environment(\.scenePhase) private var phase
 
     private let commandHeld: Bool
@@ -1015,8 +1016,10 @@ public struct WorkspaceView: View {
                 }
             }
             .recallAnimation(value: model.overlay?.id)
-            .recallToast(activeToast, suggestion: model.overlay == nil && model.collectionPanel == nil ? webNotice : nil,
+            .recallToast(activeToast, suggestion: canShowWebNotice ? webNotices?.current : nil,
                          undoDisabled: model.busy)
+            .onChange(of: canShowWebNotice, initial: true) { _, visible in webNotices?.setVisible(visible) }
+            .onDisappear { webNotices?.setVisible(false) }
         }
         .environment(\.credentialDesk, credentials)
         .font(ContentFont.record).foregroundStyle(Palette.ink)
@@ -1033,6 +1036,9 @@ public struct WorkspaceView: View {
         }
         .onAppear { if grouped && model.active?.layout == .board { model.route.tab = .grouped } }
         .task(id: key) { await model.load(key) }
+        .onChange(of: conversationDestination, initial: true) { _, target in
+            if let target { openConversationDestination(target) }
+        }
         .task(id: model.pomodoro.deadline) { await model.waitForPomodoro() }
         .onChange(of: model.dashboardTools.timer.status, initial: true) { _, status in
             // Let macOS deliver an already scheduled alert even if this window
@@ -1116,6 +1122,29 @@ public struct WorkspaceView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in model.refresh() }
+    }
+
+    private var conversationDestination: ConversationCenter.Destination? {
+        guard model.overlay == nil, !model.busy, model.collectionPanel == nil,
+              model.credentialPage?.browsing != false else { return nil }
+        return conversations?.destination
+    }
+
+    private func openConversationDestination(_ target: ConversationCenter.Destination) {
+        conversations?.destination = nil
+        desk?.visible = false
+        switch target {
+        case .task(let id): model.open(id: id)
+        case .tasks:
+            if let feature = model.workspace.feature(.tasks) {
+                model.select(feature, grouped: false)
+            }
+        }
+    }
+
+    private var canShowWebNotice: Bool {
+        phase == .active && model.overlay == nil && model.collectionPanel == nil &&
+        !model.busy && activeToast.wrappedValue == nil
     }
 
     private var activeToast: Binding<RecallToast?> {

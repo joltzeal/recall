@@ -106,32 +106,6 @@ struct NoteThumbnail: View {
     }
 }
 
-struct NoteInlineImage: View {
-    let files: NoteFiles
-    let key: String
-    let url: URL
-    let label: String
-    @State private var bitmap: NSImage?
-
-    var body: some View {
-        RecallLink(destination: url) {
-            if let bitmap {
-                Image(nsImage: bitmap).resizable().scaledToFit().frame(maxHeight: 320)
-                    .clipShape(RoundedRectangle(cornerRadius: ControlMetrics.rowRadius))
-                    .accessibilityLabel(label)
-            } else {
-                Text(verbatim: label)
-            }
-        }
-        .task(id: key) {
-            bitmap = nil
-            if let file = try? await files.load(key), !Task.isCancelled {
-                bitmap = NSImage(data: file.data)
-            }
-        }
-    }
-}
-
 extension View {
     func noteFileLinks(_ files: NoteFiles) -> some View {
         modifier(NoteFileLinks(files: files))

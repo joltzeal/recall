@@ -65,7 +65,7 @@ struct AssistantToolCard: View {
         if tool.state == .pending { return L10n.text("待确认") }
         if tool.state == .completed {
             switch tool.action {
-            case .command, .file, .process: return nil
+            case .observation, .command, .file, .process: return nil
             default: break
             }
         }
@@ -108,7 +108,7 @@ struct AssistantToolCard: View {
                 .font(ContentFont.caption).foregroundStyle(Palette.muted)
         case .disk:
             Text(L10n.text("读取这台 Mac 的可用空间和总容量。")).foregroundStyle(Palette.secondary)
-        case .search, .clock, .command, .inspect, .plan, .file, .process, .trash: EmptyView()
+        case .observation, .search, .clock, .command, .inspect, .plan, .file, .process, .trash: EmptyView()
         }
     }
 
@@ -135,7 +135,7 @@ struct AssistantToolCard: View {
                 }
             }
         case .inspect: entries
-        case .file, .command, .process:
+        case .observation, .file, .command, .process:
             entries
             if case let .process(_, arguments) = tool.action, let argv = arguments["argv"] {
                 Text(verbatim: argv).font(ContentFont.caption).foregroundStyle(Palette.secondary).textSelection(.enabled)

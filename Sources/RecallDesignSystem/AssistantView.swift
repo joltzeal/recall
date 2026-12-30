@@ -10,26 +10,20 @@ struct AssistantMenu: View {
             HStack {
                 Text(L10n.text("助手")).font(ContentFont.title)
                 Spacer()
-                IconButton("gearshape", L10n.text("主动通知与渠道"), tint: Palette.glassInk) { desk.sheet = .preferences }
+                RecallIconMenu(title: L10n.text("更多操作"), tint: Palette.glassInk) {
+                    RecallButton(L10n.text("新建持续任务")) { desk.sheet = .job(BotJob(bot: desk.job.bot)) }
+                    RecallButton(L10n.text("创建专用助手")) { desk.sheet = .profile(BotProfile()) }
+                    RecallButton(L10n.text("快捷交办")) { desk.quick?() }
+                    RecallButton(L10n.text("主动通知与渠道")) { desk.sheet = .preferences }
+                }
             }.padding(.leading, 9).frame(height: metrics.navHeading)
-            RecallSearchField(L10n.text("搜索任务"), text: $desk.filter, size: .compact)
+            RecallSearchField(L10n.text("搜索对话"), text: $desk.filter, size: .compact)
             ScrollView {
                 VStack(alignment: .leading, spacing: metrics.navSpacing) {
                     row(L10n.text("新对话"), "square.and.pencil", selected: desk.composingNew && desk.page == .chat) { desk.newChat() }
-                    row(L10n.text("新建持续任务"), "plus") { desk.sheet = .job(BotJob(bot: desk.job.bot)) }
-                    row(L10n.text("快捷交办"), "bolt") { desk.quick?() }
-                    row(L10n.text("需要你"), "bell", count: desk.notifications.filter(\.needsMe).count, selected: desk.page == .inbox && desk.needsFilter == true) {
-                        desk.showInbox(needsMe: true)
-                    }
-                    row(L10n.text("新成果"), "tray", count: desk.notifications.filter { !$0.needsMe }.count,
-                        selected: desk.page == .inbox && desk.needsFilter == false) {
-                        desk.showInbox(needsMe: false)
-                    }
                     group(L10n.text("最近对话"), "text.bubble") { $0.schedule == .manual && $0.temporary }
-                    HStack {
+                    if desk.snapshot.book.bots.count > 1 {
                         heading(L10n.text("常用助手"))
-                        Spacer()
-                        IconButton("plus", L10n.text("创建专用助手"), size: 13) { desk.sheet = .profile(BotProfile()) }
                     }
                     ForEach(desk.snapshot.book.bots) { profile in
                         if let job = desk.jobs.first(where: { $0.id == profile.id }) {
@@ -41,6 +35,9 @@ struct AssistantMenu: View {
                 }
             }
             Divider()
+            row(AssistantDesk.Page.inbox.localizedLabel, "bell", count: desk.notifications.count, selected: desk.page == .inbox) {
+                desk.showInbox()
+            }
             row(L10n.text("后台任务"), "clock.arrow.circlepath", count: desk.running.count, selected: desk.page == .running) {
                 desk.page = .running
             }
@@ -125,16 +122,16 @@ struct AssistantView: View {
                     }.id(desk.job.id)
                 }
                 .frame(maxWidth: AssistantTheme.conversationWidth)
-                .padding(.horizontal, metrics.inset)
+                .padding(.horizontal, metrics.conversationInset)
                 .frame(maxHeight: .infinity)
             } else {
-                thread.frame(maxWidth: desk.page == .chat ? AssistantTheme.conversationWidth + 2 * metrics.inset : .infinity)
+                thread
                 if desk.page == .chat {
                     BotComposer(desk: desk, input: desk.input, job: desk.job, compact: false) {
                         desk.focusRun = nil
                         clearSearch()
                     }.id(desk.job.id).frame(maxWidth: AssistantTheme.conversationWidth)
-                        .padding(.horizontal, metrics.inset).padding(.vertical, metrics.short ? 9 : 18)
+                        .padding(.horizontal, metrics.conversationInset).padding(.vertical, metrics.short ? 9 : 18)
                 }
             }
         }
@@ -173,22 +170,22 @@ struct AssistantView: View {
                     .font(ContentFont.caption).foregroundStyle(Palette.muted).fixedSize()
             }
             Spacer(minLength: ControlMetrics.inset).frame(height: ControlMetrics.titleBar).background(WindowDragArea())
-            if overview {
-                RecallButton(L10n.text("返回对话")) { desk.page = .chat }.buttonStyle(Pill())
-            } else if !desk.composingNew {
-                if !metrics.narrow && desk.page == .chat {
-                    IconButton("magnifyingglass", L10n.text("搜索对话")) { toggleSearch() }
-                }
-                ForEach([AssistantDesk.Page.chat, .results, .materials], id: \.rawValue) { tab in
-                    RecallTab(title: tab.localizedLabel, selected: desk.page == tab) { desk.page = tab }.fixedSize()
-                }
-                Palette.divider.frame(width: ControlMetrics.hairline, height: ControlMetrics.checkSize)
-                    .padding(.horizontal, ControlMetrics.labelSpacing)
-                IconButton("rectangle.on.rectangle", L10n.text("快捷交办")) { desk.quick?() }
-                IconButton("slider.horizontal.3", L10n.text("任务设置")) { desk.sheet = .job(desk.job) }
+            if desk.page != .chat {
+                RecallButton(L10n.text("返回对话")) {
+                    desk.page = .chat
+                    clearSearch()
+                }.buttonStyle(Pill())
+            } else if !desk.composingNew && !metrics.narrow {
+                IconButton("magnifyingglass", L10n.text("搜索对话")) { toggleSearch() }
             }
             RecallIconMenu(title: L10n.text("更多操作")) {
                 if desk.page == .chat && !desk.composingNew { RecallButton(L10n.text("搜索对话")) { toggleSearch() } }
+                if !desk.composingNew && !overview {
+                    RecallButton(AssistantDesk.Page.results.localizedLabel) { desk.page = .results }
+                    RecallButton(AssistantDesk.Page.materials.localizedLabel) { desk.page = .materials }
+                    RecallButton(L10n.text("任务设置")) { desk.sheet = .job(desk.job) }
+                }
+                RecallButton(L10n.text("快捷交办")) { desk.quick?() }
                 RecallButton(L10n.text("任务列表")) { desk.page = .running }
                 RecallButton(L10n.text("新对话")) { desk.newChat() }
                 RecallButton(L10n.text("新建持续任务")) { desk.sheet = .job(BotJob(bot: desk.job.bot)) }
@@ -260,10 +257,11 @@ struct AssistantView: View {
     }
 
     private var thread: some View {
-        VStack(spacing: 0) {
+        let inset = desk.page == .chat ? metrics.conversationInset : metrics.inset
+        return VStack(spacing: 0) {
             if desk.page != .chat || searching || !desk.query.isEmpty {
                 RecallSearchField(L10n.text("搜索消息、成果或资料"), text: $desk.query)
-                    .padding(.horizontal, metrics.inset).padding(.top, 10)
+                    .padding(.horizontal, inset).padding(.top, 10)
                     .task(id: desk.query) { await desk.load() }
             }
             if desk.page == .results {
@@ -282,27 +280,20 @@ struct AssistantView: View {
                             }
                         }
                         more
-                    }.padding(metrics.inset)
+                    }.padding(.horizontal, inset).padding(.vertical, metrics.inset)
                 }
             } else if desk.displayed.isEmpty {
                 empty
                 Spacer(minLength: 0)
             } else {
-                RecallAIConversation(count: desk.history.count, length: tailLength, target: desk.focusRun,
-                                     latest: { desk.focusRun = nil }) {
+                RecallAIConversation(horizontalInset: inset,
+                                     target: desk.focusRun, latest: { desk.focusRun = nil }) {
                     more
                     ForEach(desk.displayed) { run in turn(run).id(run.id) }
                 }.id(desk.selected)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, metrics.inset)
             }
         }
-    }
-
-    private var tailLength: Int {
-        guard let id = desk.history.first(where: { $0.status == .running })?.id else { return 0 }
-        let activity = desk.activities[id]
-        return (desk.progress[id]?.text.utf8.count ?? 0) + (activity?.recent.count ?? 0) + (activity?.output.utf8.count ?? 0)
     }
 
     private func toggleSearch() {
@@ -339,7 +330,7 @@ struct AssistantView: View {
                             desk.selectNotification(job: current.job, run: current.id)
                         }
                     } content: {
-                        MarkdownView(text: current.result, assistant: true)
+                        RecallAIResponse(text: current.result)
                         Divider()
                         actions(current)
                     }.id(current.id)
@@ -400,27 +391,29 @@ struct AssistantView: View {
                 }
             }
             if desk.page != .materials {
-                HStack(spacing: ControlMetrics.inset) {
-                    Glyph("sparkles", 15).foregroundStyle(Palette.focus)
-                    Text(desk.bot.name).font(ContentFont.heading).foregroundStyle(Palette.ink).lineLimit(1)
-                    if run.interruption == nil && run.status != .done && run.status != .running {
-                        Text(run.status.localizedLabel).foregroundStyle(Palette.secondary)
-                    }
-                    if run.continuationContext != nil { Text(L10n.text("接续执行")).foregroundStyle(Palette.muted) }
-                    if run.deliveryFailed {
-                        RecallButton(L10n.text("重新投递 Telegram")) { desk.perform(.redeliver(run.id)) }
-                            .foregroundStyle(Palette.warning)
-                    }
-                    Spacer(minLength: 0)
-                    Text(run.date, format: .dateTime.month().day().hour().minute()).foregroundStyle(Palette.muted)
-                    if run.active {
-                        RecallButton(L10n.text("停止"), systemImage: "stop.fill") { desk.perform(.cancel(run.id)) }
-                            .buttonStyle(Pill(compact: true))
-                    }
-                    if run.retried != true && (run.status == .failed || run.status == .cancelled) {
-                        RecallButton(L10n.text("重试")) { desk.perform(.retry(run.id)) }.buttonStyle(Pill())
-                    }
-                }.font(ContentFont.caption).padding(.top, ControlMetrics.inset)
+                if run.status != .done || run.deliveryFailed || run.continuationContext != nil {
+                    HStack(spacing: ControlMetrics.inset) {
+                        Glyph("sparkles", 15).foregroundStyle(Palette.focus)
+                        Text(desk.bot.name).font(ContentFont.heading).foregroundStyle(Palette.ink).lineLimit(1)
+                        if run.interruption == nil && run.status != .done && run.status != .running {
+                            Text(run.status.localizedLabel).foregroundStyle(Palette.secondary)
+                        }
+                        if run.continuationContext != nil { Text(L10n.text("接续执行")).foregroundStyle(Palette.muted) }
+                        if run.deliveryFailed {
+                            RecallButton(L10n.text("重新投递 Telegram")) { desk.perform(.redeliver(run.id)) }
+                                .foregroundStyle(Palette.warning)
+                        }
+                        Spacer(minLength: 0)
+                        Text(run.date, format: .dateTime.month().day().hour().minute()).foregroundStyle(Palette.muted)
+                        if run.active {
+                            RecallButton(L10n.text("停止"), systemImage: "stop.fill") { desk.perform(.cancel(run.id)) }
+                                .buttonStyle(Pill(compact: true))
+                        }
+                        if run.retried != true && (run.status == .failed || run.status == .cancelled) {
+                            RecallButton(L10n.text("重试")) { desk.perform(.retry(run.id)) }.buttonStyle(Pill())
+                        }
+                    }.font(ContentFont.caption).padding(.top, ControlMetrics.inset)
+                }
                 response(run)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -431,17 +424,12 @@ struct AssistantView: View {
         let steps = live?.steps ?? run.steps ?? []
         let activity = run.active ? desk.activities[run.id] : nil
         AssistantExecution(run: run, live: activity, desk: desk, open: open, refresh: refresh)
-        if let last = steps.last, run.active, run.toolCards.isEmpty, activity == nil {
-            let activity = last == .tools ? last.title : (live?.text.isEmpty == false ? L10n.text("正在生成回答") : last.title)
-            RecallAIActivity(title: activity, steps: steps.map(\.title))
+        if let last = steps.last, run.active, run.toolCards.isEmpty, activity == nil, live?.text.isEmpty != false {
+            RecallAIActivity(title: last.title, steps: steps.map(\.title))
         }
         if !run.toolCards.isEmpty && !run.active {
-            if !run.result.isEmpty && (run.hasToolAnswer == true || run.toolCards.allSatisfy({ $0.action == .clock })) {
-                RecallAIResponse(text: run.result) {
-                    MarkdownView(text: run.result, textColor: Palette.ink, assistant: true)
-                } actions: {
-                    actions(run)
-                }
+            if !run.result.isEmpty && (run.hasToolAnswer == true || run.toolCards.allSatisfy(\.isObservation)) {
+                RecallAIResponse(text: run.result) { actions(run) }
             }
             if let reason = run.interruption {
                 interrupted(run, reason: reason)
@@ -451,13 +439,9 @@ struct AssistantView: View {
                 AssistantToolCard(desk: desk, run: run, tool: tool, open: open, refresh: refresh)
             }
         } else if let text = live?.text, !text.isEmpty {
-            MarkdownView(text: text, textColor: Palette.ink, assistant: true, streaming: true)
+            RecallAIResponse(text: text, streaming: true)
         } else if run.status == .done || run.status == .question {
-            RecallAIResponse(text: run.result) {
-                MarkdownView(text: run.result, textColor: Palette.ink, assistant: true)
-            } actions: {
-                actions(run)
-            }
+            RecallAIResponse(text: run.result) { actions(run) }
         } else if !run.result.isEmpty {
             Text(verbatim: run.result).textSelection(.enabled)
         }

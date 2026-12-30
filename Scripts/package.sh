@@ -30,7 +30,9 @@ trap cleanup EXIT
 bundle="$stage/Recall.app/Contents"
 rtk mkdir -p "$bundle/MacOS" "$bundle/Resources" "$stage/icon"
 rtk cp "$bin/Recall" "$bundle/MacOS/Recall"
-for resource in GRDB_GRDB Recall_RecallContracts Recall_RecallDesignSystem; do
+for resource in GRDB_GRDB Recall_RecallContracts Recall_RecallDesignSystem \
+                textual_Textual swiftui-math_SwiftUIMath SwiftStreamingMarkdown_SwiftStreamingMarkdown \
+                HighlightSwift_HighlightSwift iosMath_iosMath; do
   rtk ditto "$bin/$resource.bundle" "$bundle/Resources/$resource.bundle"
 done
 for localization in Packaging/*.lproj; do
@@ -39,7 +41,7 @@ done
 rtk xcrun actool Packaging/Recall.icon --compile "$stage/icon" \
   --output-format human-readable-text --output-partial-info-plist "$stage/icon/asset.plist" \
   --app-icon Recall --enable-on-demand-resources NO --target-device mac \
-  --minimum-deployment-target 14.0 --platform macosx
+  --minimum-deployment-target 15.0 --platform macosx
 rtk install -m 644 "$stage/icon/Assets.car" "$bundle/Resources/Assets.car"
 rtk install -m 644 Packaging/Recall.icns "$bundle/Resources/Recall.icns"
 rtk cp Packaging/Info.plist "$bundle/Info.plist"
@@ -52,7 +54,13 @@ if [[ -n "${GITHUB_RUN_NUMBER:-}" ]]; then
 fi
 rtk install -m 644 LICENSE "$bundle/Resources/Recall-LICENSE.txt"
 rtk install -m 644 .build/checkouts/GRDB.swift/LICENSE "$bundle/Resources/GRDB-LICENSE.txt"
-rtk install -m 644 .build/checkouts/ShadKit/LICENSE "$bundle/Resources/ShadKit-LICENSE.txt"
+for dependency in textual swiftui-math swift-concurrency-extras SwiftStreamingMarkdown SwiftUI-Shimmer iosMath equatable; do
+  rtk install -m 644 ".build/checkouts/$dependency/LICENSE" "$bundle/Resources/$dependency-LICENSE.txt"
+done
+rtk install -m 644 .build/checkouts/highlightswift/LICENSE.md "$bundle/Resources/HighlightSwift-LICENSE.md"
+rtk install -m 644 .build/checkouts/swift-cmark/COPYING "$bundle/Resources/swift-cmark-COPYING.txt"
+rtk install -m 644 .build/checkouts/swift-markdown/LICENSE.txt "$bundle/Resources/swift-markdown-LICENSE.txt"
+rtk install -m 644 .build/checkouts/swift-markdown/NOTICE.txt "$bundle/Resources/swift-markdown-NOTICE.txt"
 rtk codesign --force --sign - "$stage/Recall.app"
 rtk codesign --verify --strict "$stage/Recall.app"
 if [[ "${RECALL_DMG:-0}" == 1 ]]; then

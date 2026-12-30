@@ -131,9 +131,15 @@ public struct Magpie: ToolCalling, DecisionServing {
         return try await stream(request, tools: false, onChunk: onChunk).text
     }
 
+    package func chat(_ request: WritingRequest, onChunk: @escaping @Sendable (String) async -> Void) async throws -> String {
+        try await respond(request, functions: [], history: [], onChunk: onChunk).text
+    }
+
     package func respond(_ request: WritingRequest, functions: [ModelFunction], history: [ToolExchange],
                          onChunk: @escaping @Sendable (String) async -> Void) async throws -> ModelTurn {
-        var messages: [[String: Any]] = [["role": "user", "content": request.text]]
+        let conversation = request.messages.isEmpty ? [ChatMessage(.user, request.text)] : request.messages
+        var messages: [[String: Any]] = conversation.map { ["role": $0.role.rawValue, "content": $0.content] }
+        let exchangeStart = messages.count
         for exchange in history {
             let turn = exchange.turn
             guard turn.calls.count == exchange.outputs.count else { throw WorkspaceError.unavailable }
@@ -169,7 +175,7 @@ public struct Magpie: ToolCalling, DecisionServing {
         if body.count > 524288, history.count > 1 {
             // Trim old observations first. Preserve the final exchange and never split a tool call/result pair.
             let latest = messages.count - 1 - (history.last?.outputs.count ?? 0) - (history.last?.guidance == nil ? 0 : 1)
-            for index in 1..<latest where messages[index]["role"] as? String == "tool" {
+            for index in exchangeStart..<latest where messages[index]["role"] as? String == "tool" {
                 if let output = messages[index]["content"] as? String {
                     messages[index]["content"] = ContextManager.fit(output, bytes: 1024)
                 }
@@ -178,17 +184,17 @@ public struct Magpie: ToolCalling, DecisionServing {
             body = try JSONSerialization.data(withJSONObject: payload)
             for exchange in history.dropLast() where body.count > 524288 {
                 let count = 1 + exchange.outputs.count + (exchange.guidance == nil ? 0 : 1)
-                messages.removeSubrange(1...count)
+                messages.removeSubrange(exchangeStart..<(exchangeStart + count))
                 payload["messages"] = messages
                 body = try JSONSerialization.data(withJSONObject: payload)
             }
         }
         guard body.count <= 524288 else { throw WorkspaceError.invalid(L10n.text("工具上下文过长，请分次交办。")) }
         do {
-            return try await stream(Self.request(.chat, body: body, stream: true), tools: true, onChunk: onChunk)
+            return try await stream(Self.request(.chat, body: body, stream: true), tools: !tools.isEmpty, onChunk: onChunk)
         } catch GatewayError.rejectedTools {
             guard history.isEmpty else { throw WorkspaceError.invalid(L10n.text("模型无法继续处理工具结果。")) }
-            let answer = try await generate(request.text, onChunk: onChunk)
+            let answer = try await chat(request, onChunk: onChunk)
             return ModelTurn(text: L10n.text("当前模型未接受工具请求，以下为文字回复。") + "\n\n" + answer, calls: [])
         }
     }

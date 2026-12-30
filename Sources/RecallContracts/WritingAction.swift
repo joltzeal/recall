@@ -53,8 +53,31 @@ public struct WritingAction: Sendable {
     }
 }
 
+package struct ChatMessage: Sendable, Equatable {
+    package enum Role: String, Sendable { case system, user, assistant }
+    package let role: Role
+    package let content: String
+
+    package init(_ role: Role, _ content: String) {
+        self.role = role
+        self.content = content
+    }
+}
+
 public struct WritingRequest: Sendable {
     public let text: String
+    package private(set) var messages: [ChatMessage] = []
+
+    /// Text-only generators get the same selected content in transcript form.
+    package static func conversation(_ messages: [ChatMessage]) async throws -> Self {
+        let action = WritingAction(output: "answer", label: L10n.text("助手"),
+                                   sourceHint: L10n.text("当前任务、记忆、近期消息与已选材料")) { _, _ in
+            messages.map { $0.role.rawValue + ": " + $0.content }.joined(separator: "\n\n")
+        }
+        var request = try await action.prepare(values: [:], includeReference: false)
+        request.messages = messages
+        return request
+    }
 
     public func generate(using ai: any TextGeneration) async throws -> String {
         try Task.checkCancellation()

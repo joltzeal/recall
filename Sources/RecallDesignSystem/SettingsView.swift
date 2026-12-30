@@ -82,7 +82,7 @@ struct SettingsPage: Identifiable {
             case .tasks: keywords = L10n.searchTerms("任务 默认筛选 未完成 已完成 所属项目")
             case .notes: keywords = L10n.searchTerms("默认筛选 仅看置顶 全部笔记")
             case .board: keywords = L10n.searchTerms("工作台 按项目分组")
-            case .tools: keywords = L10n.searchTerms("工具 来源 打开项目 智能体")
+            case .tools: keywords = L10n.searchTerms("工具 来源 打开项目 智能体 会话 灵动岛 审批 提醒 快捷操作 临时笔记 截图")
             case .bookmarks: keywords = L10n.searchTerms("收藏") + " " + L10n.searchTerms("显示 布局 网格 瀑布流 列表 排序 评分 文件大小")
             case .list: continue
             }
@@ -100,7 +100,7 @@ struct SettingsPage: Identifiable {
                           keywords: L10n.searchTerms("添加插件文件 安装 更新 停用 卸载 扩展 权限 清单 服务地址 图片源 站点面板 内网优先 凭据库 快速新建凭据 PIN Touch ID Nexus Vault")))
         #if DEBUG
         pages.append(Self(id: .components, title: L10n.text("组件预览"), glyph: "square.grid.2x2",
-                          keywords: L10n.searchTerms("组件预览") + " " + L10n.searchTerms("开发 组件库 输入框 搜索框 选择器 下拉 菜单 浮层 按钮 控件 Popover Gallery Alert Toast 提示 确认 弹窗 动效 音效 试听 ShadKit AI 对话")))
+                          keywords: L10n.searchTerms("组件预览") + " " + L10n.searchTerms("开发 组件库 输入框 搜索框 选择器 下拉 菜单 浮层 按钮 控件 Popover Gallery Alert Toast 提示 确认 弹窗 动效 音效 试听 AI 对话")))
         #endif
         return pages
     }

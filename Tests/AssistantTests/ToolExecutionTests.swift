@@ -120,3 +120,143 @@ private func waitForTool(_ service: AssistantService, job: UUID = BotProfile.pri
     #expect(await model.requests.last?.contains(saved.result) == true)
     await service.shutdown()
 }
+
+private actor Handbook: ContentProvider {
+    nonisolated let name = "Handbook"
+    private(set) var opens = 0
+
+    nonisolated func supports(_ url: URL) -> Bool { url.host == "example.org" }
+
+    func read(_ url: URL) async throws -> SourceMaterial { throw WorkspaceError.unavailable }
+
+    func resource(at url: URL) async throws -> ContentResource {
+        opens += 1
+        return ContentResource(text: "目录", children: [
+            .init("第一章") { ContentResource(text: "序言\n\n第一个结论\n其他") },
+            .init("第二章") { throw WorkspaceError.unavailable }
+        ])
+    }
+}
+
+private struct ResearchModel: ToolCalling {
+    func generate(_ text: String) async throws -> String { "直接回复" }
+
+    func respond(_ request: WritingRequest, functions: [ModelFunction], history: [ToolExchange],
+                 onChunk: @escaping @Sendable (String) async -> Void) async throws -> ModelTurn {
+        let reader = try #require(functions.first { $0.name == "read_resource" })
+        #expect(!request.text.contains("inspect_files") && !request.text.contains("propose_trash"))
+        #expect(!reader.description.contains("https://example.org/manual"))
+        #expect(request.messages.last?.content.contains(#"R1 "https://example.org/manual""#) == true)
+        func open(_ ref: String, query: String = "") -> ModelTurn {
+            let args = #"{"ref":"\#(ref)","query":"\#(query)"}"#
+            return ModelTurn(text: "", calls: [ModelCall(id: "\(history.count)", name: reader.name, arguments: args)])
+        }
+        switch history.count {
+        case 0: return open("R1.2")
+        case 1:
+            #expect(history[0].outputs[0].contains("未执行成功"))
+            return open("R1")
+        case 2:
+            #expect(history[1].outputs[0].contains("R1.2 第一章"))
+            return open("R1.2", query: "结论")
+        default:
+            let output = history[2].outputs[0]
+            #expect(output.contains("3 第一个结论") && !output.contains("序言"))
+            return ModelTurn(text: "第一章，第 3 行", calls: [])
+        }
+    }
+}
+
+@Test func assistantReadsOnlyIssuedProviderResourcesInAgentMode() async throws {
+    let provider = Handbook()
+    let workspace = try Workspace([], ai: ResearchModel(), providers: [provider])
+    let service = try AssistantService(storage: Storage(file: nil, migrations: []), workspace: workspace)
+    _ = try await service.connect()
+    var input = BotRun(job: BotProfile.primary, text: "请核对 https://example.org/manual 中的结论")
+    input.mode = .chat
+    try await service.perform(.send(input))
+    let first = try #require(try await waitForTool(service).first)
+    #expect(first.result == "直接回复")
+    #expect(await provider.opens == 0)
+    try await service.perform(.send(BotRun(job: input.job, text: input.text)))
+    let result = try #require(try await waitForTool(service, count: 2).first)
+    #expect(result.result == "第一章，第 3 行")
+    #expect(result.toolCards.map(\.state) == [.failed, .completed, .completed])
+    #expect(await provider.opens == 1)
+    await service.shutdown()
+}
+
+@Test func assistantResourcePagesPreserveLongEscapedLines() async throws {
+    let source = BotMaterial(title: "附件", text: String(repeating: "\\\"中", count: 4000) + "结尾\n下一行")
+    let run = BotRun(job: BotProfile.primary, text: "核对", materials: [source])
+    let resources = try ResourceReader(run: run, workspace: Workspace([]))
+    let tool = try #require(resources.tools.first)
+    guard case .text(let first) = try await tool.call(["ref": "R1"]) else { throw WorkspaceError.unavailable }
+    #expect(first == ContextManager.fit(first, bytes: 16384))
+    #expect(first.contains("next start=1 offset="))
+    let offset = try #require(first.split(separator: "=").last)
+    guard case .text(let next) = try await tool.call(["ref": "R1", "start": "1", "offset": String(offset)]) else {
+        throw WorkspaceError.unavailable
+    }
+    let page1 = first.components(separatedBy: "\n")[1].dropFirst(2)
+    let page2 = next.components(separatedBy: "\n")[1].dropFirst(2)
+    #expect(String(page1) + page2 == source.text.components(separatedBy: "\n")[0])
+    #expect(next.contains("2 下一行\nEnd."))
+}
+
+private struct LookupModel: ToolCalling {
+    func generate(_ text: String) async throws -> String { throw WorkspaceError.unavailable }
+
+    func respond(_ request: WritingRequest, functions: [ModelFunction], history: [ToolExchange],
+                 onChunk: @escaping @Sendable (String) async -> Void) async throws -> ModelTurn {
+        let terms = ["工期", "排期", "进度", "计划", "截止"]
+        #expect(history.last?.guidance == nil)
+        guard history.count < terms.count else {
+            return ModelTurn(text: history.last?.outputs.first ?? "", calls: [])
+        }
+        let tool = try #require(functions.first { $0.name == "lookup_term" })
+        let arguments = #"{"term":"\#(terms[history.count])"}"#
+        return ModelTurn(text: "", calls: [ModelCall(id: "\(history.count)", name: tool.name, arguments: arguments)])
+    }
+}
+
+@Test func assistantDistinctLookupsWithIdenticalResultsKeepRunning() async throws {
+    let lookup = CollaborationTool(name: "lookup_term", description: "查询", arguments: ["term": "关键词"],
+                                   required: ["term"], kind: .lookup) { args in
+        .text(args["term"] == "截止" ? "周五" : "无匹配")
+    }
+    let service = try AssistantService(storage: Storage(file: nil, migrations: []),
+                                       workspace: Workspace([], ai: LookupModel()), lookups: [lookup])
+    _ = try await service.connect()
+    try await service.perform(.send(BotRun(job: BotProfile.primary, text: "什么时候交付？")))
+    let row = try #require(try await waitForTool(service).first)
+    #expect(row.status == .done && row.result == "周五" && row.toolCards.count == 5)
+    await service.shutdown()
+}
+
+@Test func assistantAcceptsIndependentReadToolsAndRejectsNameCollisions() async throws {
+    let storage = try Storage(file: nil, migrations: [])
+    let model = ToolModel("lookup_term", #"{"term":"相位"}"#)
+    let workspace = try Workspace([], ai: model)
+    let lookup = CollaborationTool(name: "lookup_term", description: "查词", arguments: ["term": "词条"],
+                                   required: ["term"], kind: .lookup) { args in
+        .text("词条 " + (args["term"] ?? ""))
+    }
+    let service = try AssistantService(storage: storage, workspace: workspace, lookups: [lookup])
+    _ = try await service.connect()
+    try await service.perform(.send(BotRun(job: BotProfile.primary, text: "解释一下这个概念")))
+    let row = try #require(try await waitForTool(service).first)
+    #expect(row.result == "词条 相位")
+    #expect(row.toolCards.first?.action == .observation(name: lookup.name, title: lookup.title))
+    await service.shutdown()
+    for name in ["read_resource", "current_time", "bad name"] {
+        let invalid = CollaborationTool(name: name, description: "", arguments: [:], kind: .lookup) { _ in .text("") }
+        #expect(throws: WorkspaceError.self) {
+            _ = try AssistantService(storage: storage, workspace: workspace, lookups: [invalid])
+        }
+    }
+    let draft = CollaborationTool(name: "write", description: "", arguments: [:]) { _ in .text("") }
+    #expect(throws: WorkspaceError.self) {
+        _ = try AssistantService(storage: storage, workspace: workspace, lookups: [draft])
+    }
+}

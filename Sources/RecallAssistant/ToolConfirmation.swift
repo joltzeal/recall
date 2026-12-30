@@ -7,7 +7,7 @@ extension AssistantService {
     func resolveTool(run id: UUID, tool key: UUID, accepting action: BotAction?) async throws {
         if let action {
             try action.validate()
-            guard enabledFunctions.contains(action.function) else {
+            guard let function = action.function, enabledFunctions.contains(function) else {
                 throw WorkspaceError.invalid(L10n.text("工具已停用，请先在设置中启用。"))
             }
         }
@@ -30,7 +30,7 @@ extension AssistantService {
                 try AssistantStore.resolveTool(id, key, action, files: self.files, in: db)
             }
             return
-        case .clock, .search, .command, .inspect, .process, .plan: throw WorkspaceError.conflict
+        case .observation, .clock, .search, .command, .inspect, .process, .plan: throw WorkspaceError.conflict
         }
         guard let writer = workspace[draft.id.feature]?.writer as? any TransactionalRecordWriter else {
             throw WorkspaceError.unavailable
@@ -54,7 +54,7 @@ extension AssistantStore {
         var target: BotFile?
         if let action {
             var book = try self.book(db)
-            guard ToolRegistry(run: run).permits(action.function), item.action.function == action.function,
+            guard let function = action.function, ToolRegistry(run: run).permits(function), item.action.function == function,
                   let job = book.jobs.first(where: { $0.id == run.job && !$0.paused }) else {
                 throw WorkspaceError.conflict
             }
@@ -90,7 +90,7 @@ extension AssistantStore {
                 }
                 target = file
                 item.receipt = "已移入废纸篓 · " + ref
-            case .clock, .search, .command, .inspect, .process, .plan: throw WorkspaceError.conflict
+            case .observation, .clock, .search, .command, .inspect, .process, .plan: throw WorkspaceError.conflict
             }
         } else {
             item.state = .declined

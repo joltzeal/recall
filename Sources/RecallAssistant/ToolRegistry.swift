@@ -6,6 +6,19 @@ import RecallPlatform
 struct ToolRegistry {
     let run: BotRun
 
+    var scope: String {
+        var description = run.executionMode.rawValue
+        if run.localFolder != nil {
+            description += " · selected"
+            if run.sharesNames { description += " · 已授权文件名" }
+            if run.sharesText { description += " · 已授权文本片段" }
+        }
+        if run.executionMode.allowsProposals {
+            description += run.executionMode == .create ? " · 仅新建免确认" : " · 写入须确认"
+        }
+        return description
+    }
+
     func permits(_ tool: AssistantFunction) -> Bool {
         let mode = run.executionMode
         guard mode != .chat else { return false }
@@ -15,7 +28,7 @@ struct ToolRegistry {
             if op.writes && !mode.allowsProposals { return false }
             return op.writes && op != .edit || run.sharesText
         case .task, .note, .reminder, .trash: return mode.allowsProposals
-        case .clock, .disk, .inspect, .search, .plan, .process, .command: return true
+        case .observation, .clock, .disk, .inspect, .search, .plan, .process, .command: return true
         }
     }
 }

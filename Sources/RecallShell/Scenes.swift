@@ -30,9 +30,10 @@ public struct RecallScenes: Scene {
                           desk: session.desk,
                           openProject: DirectoryAccess.openProject, openDirectory: DirectoryAccess.open)
                 .environment(\.countdownScheduler, session.countdown)
+                .environment(\.conversationCenter, session.conversations)
                 .environment(\.updateRestart, UpdateRestart(check: session.checkForCapture, launch: AppRestart.launch))
                 .environment(\.unavailableShortcuts, session.unavailableShortcuts)
-                .environment(\.webNotice, session.webNotices.current)
+                .environment(\.webNotices, session.webNotices)
                 .environment(\.temporaryNoteShortcutAvailable, session.temporaryNoteAvailable)
         } else if let error = session.failure {
             EmptyState("exclamationmark.triangle", L10n.text("无法打开工作台"), hint: error, size: .page) {
@@ -107,20 +108,7 @@ public struct RecallScenes: Scene {
 
     private var menuGroups: [[Item]] {
         guard session.workspace != nil else { return [] }
-        var groups: [[Item]] = [[
-            Item(L10n.text("随手记"), "Feather", hint: session.quickAvailable ? shortcuts[.quick].hint : nil) {
-                session.capture(compact: true)
-            },
-            Item(L10n.text("快速记录"), "SquarePen", hint: session.shortcutAvailable ? shortcuts[.capture].hint : nil) { session.capture() },
-            Item(L10n.text("截取屏幕区域…"), "viewfinder", hint: session.screenshotAvailable ? shortcuts[.screenshot].hint : nil,
-                 perform: session.screenshot),
-            Item(L10n.text("临时笔记"), "note.text", hint: session.temporaryNoteAvailable ? shortcuts[.temporaryNote].hint : nil,
-                 perform: session.showTemporaryNote),
-            Item(L10n.text("收藏当前网页"), "Bookmark", hint: session.browserAvailable ? shortcuts[.browser].hint : nil,
-                 perform: session.bookmarkPage),
-            Item(L10n.text("收集选文或剪贴板"), "doc.on.clipboard", hint: session.clipAvailable ? shortcuts[.clip].hint : nil,
-                 perform: session.clip)
-        ]]
+        var groups: [[Item]] = [session.captureActions.map(\.item)]
         if session.credentials != nil {
             groups.append([
                 Item(L10n.text("凭据库"), "key", hint: session.credentialsAvailable ? shortcuts[.credentials].hint : nil,

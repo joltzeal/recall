@@ -101,7 +101,7 @@ extension BotTool {
     var isObservation: Bool {
         if state == .failed { return true }
         return switch action {
-        case .inspect, .command, .clock, .disk, .process: state == .completed
+        case .observation, .inspect, .command, .clock, .disk, .process: state == .completed
         case .file(let op, _): !op.writes
         default: false
         }

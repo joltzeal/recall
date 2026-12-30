@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
-import ShadcnUI
-import AIElementsUI
+import SwiftStreamingMarkdown
 
 extension Color {
     init(rgb: UInt32) {
@@ -185,6 +184,7 @@ enum Palette {
     static let icon = secondary
     static let divider = ink.opacity(0.08)
     static let hover = ThemeColor(\.hover)
+    static let conversationHover = ThemeColor(\.mediaInk, alpha: 0.15)
     static let pressed = focus.opacity(0.23)
     static let selected = ThemeColor(\.selected)
     static let action = ThemeColor(\.action)
@@ -222,6 +222,53 @@ enum Palette {
     static let keyOnLight = canvas.opacity(0.10)
     static let link = ThemeColor(\.link)
     static let tones = [link, ThemeColor(\.lilac), ThemeColor(\.success)]
+}
+
+enum IslandTheme {
+    static let background = Color(rgb: 0x000000)
+    static let indicator = Color.white.opacity(0.86)
+    static let width: CGFloat = 422
+    static let wing: CGFloat = 93
+    static let actions: CGFloat = 36
+    static let actionGap: CGFloat = 5
+    static let rowInset: CGFloat = 10
+    static let height: CGFloat = 30
+    static let radius: CGFloat = 22
+    static let shoulder: CGFloat = 6
+    static let maxRows = 7
+    static let previewRows = 2
+    static let controlsHeight: CGFloat = 162 // Header, footer, three lines of feedback and insets.
+    static let appIcon: CGFloat = 19
+    static let buttonIcon: CGFloat = 13
+    static let row: CGFloat = 54
+    static let inset: CGFloat = 14
+    static let signal = CGSize(width: 44, height: 18)
+    static let fur = Color(rgb: 0xfff2dc)
+    static let tabby = Color(rgb: 0xf7b366)
+    static let puppy = Color(rgb: 0xc88a5b)
+    static let nose = Color(rgb: 0xff8999)
+    static let running = Color(red: 0.42, green: 0.91, blue: 0.98)
+    static let approval = Color(red: 1, green: 0.73, blue: 0.32)
+    static let done = Color(red: 0.46, green: 0.92, blue: 0.67)
+    static let stopped = Color(red: 1, green: 0.46, blue: 0.46)
+    static let idle = Color.white.opacity(0.55)
+    static func schedule(paused: Bool, resting: Bool) -> AnimationTimelineSchedule {
+        .animation(minimumInterval: resting ? 1.0 / 4 : 1.0 / 12, paused: paused)
+    }
+    static let hoverIn = Duration.milliseconds(110)
+    static let hoverOut = Duration.milliseconds(190)
+    static let actionIn = Duration.milliseconds(85)
+    static let actionOut = Duration.milliseconds(120)
+    static let actionMotion = Animation.smooth(duration: 0.22)
+    @MainActor static let actionReveal = AnyTransition.opacity.combined(with: .offset(y: -5))
+    static let previewOut = Duration.milliseconds(600)
+    static let captureDelay = Duration.milliseconds(450)
+    static let expand = Animation.spring(response: 0.38, dampingFraction: 0.88)
+    static let collapse = Animation.spring(response: 0.34, dampingFraction: 1)
+    static let resize = Animation.spring(response: 0.42, dampingFraction: 0.96)
+    @MainActor static let reveal = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.07)),
+        removal: .opacity.animation(.easeOut(duration: 0.09)))
 }
 
 enum DashboardTheme {
@@ -285,65 +332,36 @@ enum SiteTheme {
 
 enum AssistantTheme {
     static let conversationWidth: CGFloat = 760
+    // Leave room for the full AppKit overlay hit area, including its expanded state.
+    static let minimumConversationInset: CGFloat = 20
     static let diffHeight: CGFloat = 144
     static let attachmentHeight: CGFloat = 46
-    static let theme: ShadcnTheme = {
-        var type = ShadcnTypography.compact()
-        type.sm.size = 13
-        type.xs.size = 12
-        var theme = ShadcnTheme(radius: ShadcnRadius(base: ControlMetrics.rowRadius), typography: type)
-        theme.darkOutlineIntensity = 0
-        return theme
-    }()
+    static let messageSpacing: CGFloat = 22
+    static let transcriptInset: CGFloat = 20
+    static let followThreshold: CGFloat = 32
+    static let compactLines = 1...5
+    static let regularLines = 2...8
 
-    static func colors(_ preset: ColorPreset) -> ShadcnPalette {
-        var colors = theme.palette(for: .dark)
-        colors.background = preset.surface
-        colors.foreground = preset.ink
-        colors.card = preset.modal
-        colors.cardForeground = preset.ink
-        colors.popover = preset.modal
-        colors.popoverForeground = preset.ink
-        colors.primary = preset.primary
-        colors.primaryForeground = preset.canvas
-        colors.secondary = preset.action
-        colors.secondaryForeground = preset.ink
-        colors.accent = preset.hover
-        colors.accentForeground = preset.ink
-        colors.muted = preset.selected
-        colors.mutedForeground = preset.muted
-        colors.input = preset.outline
-        colors.border = colors.input
-        colors.ring = preset.focus
-        colors.destructive = preset.warning
-        colors.chart1 = preset.focus
-        colors.chart2 = preset.link
-        colors.chart3 = preset.success
-        colors.chart4 = preset.gold
-        colors.chart5 = preset.lilac
-        return colors
-    }
-
-    static func prompt(compact: Bool, preset: ColorPreset) -> AIPromptInputStyle {
-        AIPromptInputStyle(cornerRadius: ControlMetrics.dropdownRadius, background: preset.input,
-                           textFieldHorizontalPadding: ControlMetrics.popoverInset,
-                           placeholderColor: preset.muted, textColor: preset.ink,
-                           footerPadding: ControlMetrics.inset, submitIsCircular: true,
-                           minTextHeight: compact ? 32 : 44, maxTextHeight: compact ? 88 : 144)
-    }
-
-    static func transcript(compact: Bool) -> AIConversationStyle {
-        AIConversationStyle(itemSpacing: compact ? 10 : 22, horizontalPadding: 0,
-                            verticalPadding: compact ? 6 : 20)
-    }
-
-    @MainActor static func attachmentIcon(_ symbol: String, tint: Color) -> Image {
-        let icon = Image(systemName: symbol)
-        let renderer = ImageRenderer(content: icon.font(ContentFont.panelTitle)
-            .foregroundStyle(tint).frame(width: 32, height: 32))
-        renderer.scale = 2
-        guard let glyph = renderer.nsImage else { return icon }
-        return Image(nsImage: glyph)
+    static func markdown(_ preset: ColorPreset, animate: Bool) -> MarkdownRenderConfig {
+        let fonts = MarkdownRenderConfig.defaultTableStyle.textFonts
+        let heading = MarkdownRenderConfig.defaultHeadingStyle
+        return MarkdownRenderConfig(
+            shouldAnimateText: animate,
+            blockQuoteStyle: .init(textFonts: fonts, textColor: preset.secondary),
+            headingStyle: .init(h1Font: heading.h1Font, h2Font: heading.h2Font, h3Font: heading.h3Font,
+                                h4Font: heading.h4Font, h5Font: heading.h5Font, h6Font: heading.h6Font,
+                                textColor: preset.ink),
+            orderedListStyle: .init(textFonts: fonts, textColor: preset.secondary),
+            paragraphStyle: .init(textFonts: fonts, textColor: preset.ink),
+            tableStyle: .init(textFonts: fonts, headerTextColor: preset.ink, regularTextColor: preset.ink,
+                              headerBackgroundColor: preset.input, borderColor: preset.outline, actionButtonColor: preset.focus),
+            inlineStyle: .init(boldTextColor: preset.ink, linkTextFont: fonts.normal, linkTextColor: preset.link,
+                               codeTextFont: ContentFont.editorCode, codeTextColor: preset.ink,
+                               codeBackgroundColor: preset.input, codeUnderlineColor: preset.outline),
+            codeBlockConfig: .init(backgroundColor: preset.canvas, foregroundColor: preset.secondary),
+            blockSpacing: ControlMetrics.popoverInset,
+            thematicBreakColor: preset.outline,
+            imageConfig: .init(enabled: true, allowedImageTypes: [.remote(allowedDomains: [])]))
     }
 }
 
@@ -360,8 +378,6 @@ private struct RecallAppearance: ViewModifier {
     func body(content: Content) -> some View {
         let preset = preference.preset
         content.font(ContentFont.record).foregroundStyle(Palette.ink)
-            .environment(\.shadcnTheme, AssistantTheme.theme)
-            .environment(\.shadcnPalette, AssistantTheme.colors(preset))
             .tint(preset.accent).preferredColorScheme(.dark)
             .buttonStyle(FlatButton())
             // Reserve no track space during SwiftUI layout. ScrollStyle adds
@@ -380,6 +396,10 @@ struct Metrics {
     var noteFocus = false
     var sidebarWidth: CGFloat { noteFocus ? 0 : rail + menu }
     var mainWidth: CGFloat { max(0, size.width - sidebarWidth) }
+    // Keep the transcript aligned with the composer while the scroll view spans the pane.
+    var conversationInset: CGFloat {
+        max(AssistantTheme.minimumConversationInset, inset, (mainWidth - AssistantTheme.conversationWidth) / 2)
+    }
     var narrow: Bool { mainWidth < 640 }
     var boardGap: CGFloat { compact ? ControlMetrics.inset : ControlMetrics.boardGap }
     func boardColumnWidth(available: CGFloat, columns: Int) -> CGFloat {
@@ -450,6 +470,7 @@ struct Glyph: View {
     }()
 
     static let recallImage: NSImage = assets["Recall"] ?? NSApplication.shared.applicationIconImage
+    static let dshImage = assets["DSH"]
     static let recallLogo = Image(nsImage: recallImage).renderingMode(.original)
 
     var body: some View {
@@ -532,6 +553,7 @@ enum ControlMetrics {
     static let readingBottom: CGFloat = 32
     static let readingGap: CGFloat = 24
     static let noteThumbnail: CGFloat = 44
+    static let noteImageHeight: CGFloat = 320
     static let noteVerticalInset: CGFloat = 3
     static let noteToolbarHeight: CGFloat = 48
     static let noteItemGap: CGFloat = 4

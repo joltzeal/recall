@@ -7,14 +7,14 @@ package enum ProjectHookClient: String, CaseIterable, Sendable {
     package var directory: String { self == .codex ? ".codex" : ".agents" }
     package var events: [String] {
         let shared = ["SessionStart", "PostToolUse", "Stop"]
-        return self == .codex ? shared + ["Interrupt"] : shared
+        return self == .codex ? shared + ["Interrupt", "PermissionRequest"] : shared
     }
 
     package var editTools: [String] { self == .codex ? ["apply_patch"] : ["write_file", "edit_file"] }
 }
 
 package enum ProjectHookState: Sendable {
-    case absent, installed, outdated
+    case absent, installed, outdated, legacy
 }
 
 package protocol ProjectHookConfiguring: Sendable {

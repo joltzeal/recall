@@ -51,9 +51,24 @@ package struct ToolExchange: Sendable {
     }
 }
 
-package protocol ToolCalling: TextGeneration {
+/// Bind the selected model once for an entire run, including subsequent tool turns.
+package protocol ConversationModelRouting: TextGeneration {
+    func conversationModel(id: String?) throws -> any ConversationModel
+}
+
+package protocol ConversationModel: TextGeneration {
+    func chat(_ request: WritingRequest, onChunk: @escaping @Sendable (String) async -> Void) async throws -> String
+}
+
+package protocol ToolCalling: ConversationModel {
     func respond(_ request: WritingRequest, functions: [ModelFunction], history: [ToolExchange],
                  onChunk: @escaping @Sendable (String) async -> Void) async throws -> ModelTurn
+}
+
+package extension ToolCalling {
+    func chat(_ request: WritingRequest, onChunk: @escaping @Sendable (String) async -> Void) async throws -> String {
+        try await request.generate(using: self, onChunk: onChunk)
+    }
 }
 
 public enum BotAction: Codable, Equatable, Sendable {
@@ -69,6 +84,7 @@ public enum BotAction: Codable, Equatable, Sendable {
     case file(BotFileOperation, Values)
     case process(BotProcessOperation, Values)
     case plan([BotPlanStep])
+    case observation(name: String, title: String)
 
     public var title: String {
         switch self {
@@ -86,6 +102,7 @@ public enum BotAction: Codable, Equatable, Sendable {
             if let name = fields["name"] { operation.title + " · " + name }
             else { operation.title }
         case .plan: L10n.text("更新计划")
+        case .observation(_, let title): title
         }
     }
 }

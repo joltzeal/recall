@@ -20,7 +20,12 @@ package actor ProjectHookFiles: ProjectHookConfiguring {
         let removed = try merging(original, client: client, project: project, enabled: false)
         if NSDictionary(dictionary: original).isEqual(to: removed) { return .absent }
         let updated = try merging(original, client: client, project: project, enabled: true)
-        return NSDictionary(dictionary: original).isEqual(to: updated) ? .installed : .outdated
+        if NSDictionary(dictionary: original).isEqual(to: updated) { return .installed }
+        if client == .codex {
+            let legacy = try merging(original, client: client, project: project, enabled: true, legacy: true)
+            if NSDictionary(dictionary: original).isEqual(to: legacy) { return .legacy }
+        }
+        return .outdated
     }
 
     package func set(_ client: ProjectHookClient, at root: String, project: UUID, enabled: Bool) throws {
@@ -76,7 +81,8 @@ package actor ProjectHookFiles: ProjectHookConfiguring {
         return object
     }
 
-    private func merging(_ original: Object, client: ProjectHookClient, project: UUID, enabled: Bool) throws -> Object {
+    private func merging(_ original: Object, client: ProjectHookClient, project: UUID, enabled: Bool,
+                         legacy: Bool = false) throws -> Object {
         var result = original
         let suffix = " --project-hook \(client.rawValue) \(project.uuidString)"
         let handler: Object = ["type": "command", "command": binary.quotedExecutable + suffix, "timeout": 15]
@@ -91,9 +97,10 @@ package actor ProjectHookFiles: ProjectHookConfiguring {
                 guard let items, items.count == 1, let command = items.first?["command"] as? String else { return false }
                 return command.hasPrefix("'/") && command.hasSuffix("'" + suffix)
             }
-            guard enabled || !owned.isEmpty else { continue }
+            let install = enabled && !(legacy && event == "PermissionRequest")
+            guard install || !owned.isEmpty else { continue }
             for index in owned.reversed() { handlers.remove(at: index) }
-            if enabled {
+            if install {
                 var entry: Object = grouped ? ["hooks": [handler]] : handler
                 if event == "PostToolUse" { entry["matcher"] = client.editTools.joined(separator: "|") }
                 handlers.insert(entry, at: owned.first ?? handlers.count)

@@ -212,6 +212,11 @@ public struct ModelSetting: Sendable {
     public let defaultValue: String
     public let models: (@Sendable () async throws -> [String])?
 
+    package var currentValue: String {
+        let saved = UserDefaults.standard.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? defaultValue : saved
+    }
+
     public init(key: String, label: String, defaultValue: String,
                 models: (@Sendable () async throws -> [String])? = nil) {
         self.key = key

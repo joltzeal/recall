@@ -72,7 +72,7 @@ extension DirectoryAccess {
         }
     }
 
-    @MainActor private static func applicationURL(_ target: ProjectApplication) -> URL? {
+    @MainActor static func applicationURL(_ target: ProjectApplication) -> URL? {
         var candidates = [URL]()
         if let identifier = target.bundleID {
             candidates = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).compactMap(\.bundleURL)
@@ -93,7 +93,7 @@ extension DirectoryAccess {
         case .codexCLI, .agy: return nil
         case .codex: names = ["Codex", "ChatGPT"]
         case .antigravity, .antigravityHome: names = ["Antigravity"]
-        case .dsh: names = ["DSH", "DeepSeek Harness"]
+        case .dsh: names = ["DSH", "DSH Desktop", "DeepSeek Harness"]
         default: names = [target.name]
         }
         let installed = roots.flatMap { root in names.map { root.appending(path: $0 + ".app") } }

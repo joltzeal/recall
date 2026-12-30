@@ -46,7 +46,7 @@ final class GlobalShortcut {
     }
 
     let command: Command
-    private let action: @MainActor () -> Void
+    let action: @MainActor () -> Void
 
     init(_ command: Command = .capture, action: @escaping @MainActor () -> Void) {
         self.command = command

@@ -1,13 +1,23 @@
 import Foundation
 import RecallContracts
 
+extension Assignment {
+    var usesStatusMarkers: Bool {
+        run.executionMode != .chat || run.automatic || !job.stopWhen.isEmpty
+    }
+}
+
 struct AssistantReply {
     var question = false
     var important = false
     var achieved = false
     let text: String
 
-    init(_ answer: String, streaming: Bool = false) {
+    init(_ answer: String, streaming: Bool = false, parseStatus: Bool = true) {
+        guard parseStatus else {
+            text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+            return
+        }
         let markers = ["[需要你]", "[重要]", "[已达成]"]
         var fence: String?
         var lines = answer.components(separatedBy: "\n")

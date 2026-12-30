@@ -1,6 +1,5 @@
 import SwiftUI
-import ShadcnUI
-import AIElementsUI
+import SwiftStreamingMarkdown
 
 struct RecallAIComposer<Header: View, Tools: View>: View {
     @Environment(\.recallShortcuts) private var shortcuts
@@ -10,63 +9,41 @@ struct RecallAIComposer<Header: View, Tools: View>: View {
     var compact = false
     var canSend = true
     var sending = false
-    var stop: (() -> Void)?
     var submitTitle = L10n.text("发送")
     let send: () -> Void
     @ViewBuilder let header: () -> Header
     @ViewBuilder let tools: () -> Tools
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.recallTheme) private var theme
 
     private func submit() {
-        guard enabled, canSend, !sending, stop == nil, !isComposingText() else { return }
+        guard enabled, canSend, !sending, !isComposingText() else { return }
         send()
     }
 
     var body: some View {
-        let style = AssistantTheme.prompt(compact: compact, preset: theme)
-        if compact {
-            compactComposer(style)
-        } else {
-            AIPromptInput(text: $text, placeholder: placeholder, status: sending ? .submitted : .ready,
-                          style: style, allowsEmptyTextSubmission: canSend, onSubmit: submit,
-                          header: header, tools: tools, trailing: { EmptyView() })
-                .font(ContentFont.caption)
-                .background {
-                    RecallButton(submitTitle, action: submit)
-                        .recallShortcut(.submit)
-                        .disabled(!canSend || sending).hidden()
-                }
-        }
-    }
-
-    private func compactComposer(_ style: AIPromptInputStyle) -> some View {
         VStack(alignment: .leading, spacing: ControlMetrics.labelSpacing) {
             header()
-            // Pass focus to the native editor itself, including in non-activating panels.
-            ShadcnPlainTextEditor(text: $text, placeholder: placeholder,
-                                  minHeight: style.minTextHeight, maxHeight: style.maxTextHeight,
-                                  textColor: style.textColor, placeholderColor: style.placeholderColor,
-                                  focus: focus, onSubmit: submit)
-                .accessibilityLabel(placeholder)
+            RecallTextField(placeholder, text: $text, axis: .vertical, embedded: true)
+                .lineLimit(compact ? AssistantTheme.compactLines : AssistantTheme.regularLines)
+                .font(ContentFont.reading)
+                .frame(minHeight: compact ? ControlMetrics.fieldHeight : ControlMetrics.tabBar, alignment: .topLeading)
+                .focused(focus)
+                .onSubmit(submit)
             HStack(spacing: ControlMetrics.labelSpacing) {
                 tools()
                 Spacer(minLength: 0)
-                if let stop {
-                    ShadcnButton(icon: "stop.fill", variant: .primary, size: .iconSM, action: stop)
-                        .clipShape(Circle()).accessibilityLabel(L10n.text("停止")).recallHelp(L10n.text("停止"))
-                } else if sending {
+                if sending {
                     RecallLoading(L10n.text("正在处理")).frame(width: ControlMetrics.fieldHeight)
                 } else {
-                    ShadcnButton(icon: AIPromptIcon.submit, variant: .primary, size: .iconSM, action: submit)
-                        .clipShape(Circle()).recallShortcut(.submit)
-                        .accessibilityLabel(submitTitle).recallHelp(submitTitle, shortcut: shortcuts[.submit].hint)
+                    IconButton("arrow.up.circle.fill", submitTitle, size: ControlMetrics.compactHeight,
+                               shortcut: shortcuts[.submit].hint, tint: Palette.primary, action: submit)
+                        .recallShortcut(.submit)
                         .disabled(!canSend)
                 }
             }.font(ContentFont.caption)
         }
-        .padding(.horizontal, style.textFieldHorizontalPadding)
-        .padding(.vertical, style.footerPadding)
+        .padding(.horizontal, ControlMetrics.popoverInset)
+        .padding(.vertical, ControlMetrics.inset)
         .recallInputGroup(highlighted: focus.wrappedValue)
     }
 }
@@ -76,50 +53,72 @@ struct RecallAIAttachment: View {
     let symbol: String
     let preview: () -> Void
     var remove: (() -> Void)?
-    @State private var icon: Image?
-    @Environment(\.recallTheme) private var theme
 
     var body: some View {
-        AIAttachmentChip(filename: title, image: icon, onRemove: remove)
-            .task(id: [symbol, theme.id]) { icon = AssistantTheme.attachmentIcon(symbol, tint: theme.focus) }
-            .overlay {
-                RecallButton(action: preview) {
-                    Color.clear.contentShape(Rectangle())
-                }
-                .buttonStyle(FlatButton(.quiet)).accessibilityLabel(L10n.text("预览 ") + title).recallHelp(title)
-                .padding(.trailing, remove == nil ? 0 : ControlMetrics.quickHeight)
+        HStack(spacing: ControlMetrics.labelSpacing) {
+            RecallButton(action: preview) {
+                RecallLabel(title, symbol: symbol).padding(.vertical, ControlMetrics.inset)
             }
-            .frame(height: AssistantTheme.attachmentHeight)
+            .buttonStyle(FlatButton(.quiet))
+            .accessibilityLabel(L10n.text("预览 ") + title).recallHelp(title)
+            if let remove {
+                IconButton("xmark", L10n.text("移除附件"), size: ControlMetrics.popoverInset,
+                           box: .compact, action: remove)
+            }
+        }
+        .padding(.horizontal, ControlMetrics.inset)
+        .background(Palette.action, in: RoundedRectangle(cornerRadius: ControlMetrics.rowRadius))
+        .frame(height: AssistantTheme.attachmentHeight)
     }
 }
 
 struct RecallAIConversation<Content: View>: View {
-    let count: Int
-    let length: Int
     var compact = false
-    var target: AnyHashable?
+    var horizontalInset: CGFloat = AssistantTheme.minimumConversationInset
+    var target: UUID?
     var latest: (() -> Void)?
     @ViewBuilder let content: () -> Content
+    @State private var following = true
+    @Namespace private var bottom
 
     var body: some View {
-        let style = AssistantTheme.transcript(compact: compact)
-        if let target {
-            // Explicit history jumps and draft reviews own the scroll position until dismissed.
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: style.itemSpacing, content: content)
-                        .padding(.vertical, style.verticalPadding)
-                }
-                .onChange(of: target, initial: true) { _, id in proxy.scrollTo(id, anchor: .center) }
-                .onChange(of: count) { _, _ in proxy.scrollTo(target, anchor: .center) }
-                .overlay(alignment: .bottom) {
-                    if let latest {
-                        RecallButton(L10n.text("回到最新"), action: latest).buttonStyle(Pill())
-                    }
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: compact ? ControlMetrics.inset : AssistantTheme.messageSpacing,
+                           content: content)
+                    .padding(.horizontal, horizontalInset)
+                    .padding(.vertical, compact ? ControlMetrics.fieldVertical : AssistantTheme.transcriptInset)
+                Color.clear.frame(height: ControlMetrics.hairline).id(bottom)
+            }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onChange(of: target, initial: true) { _, id in
+                following = id == nil
+                if let id {
+                    proxy.scrollTo(id, anchor: .center)
+                } else {
+                    proxy.scrollTo(bottom, anchor: .bottom)
                 }
             }
-        } else {
-            AIConversation(token: .init(itemCount: count, streamLength: length), style: style, content: content)
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
+                let distance = new.contentSize.height - new.visibleRect.maxY
+                // Markdown, images and tool results can finish layout after the last token arrives.
+                if old.contentSize != new.contentSize || old.containerSize != new.containerSize {
+                    if following && target == nil && distance > 1 {
+                        proxy.scrollTo(bottom, anchor: .bottom)
+                    }
+                } else {
+                    following = distance < AssistantTheme.followThreshold
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if target != nil || !following {
+                    RecallButton(L10n.text("回到最新")) {
+                        following = true
+                        latest?()
+                        proxy.scrollTo(bottom, anchor: .bottom)
+                    }.buttonStyle(Pill())
+                }
+            }
         }
     }
 }
@@ -128,9 +127,10 @@ struct RecallAIQuestion: View {
     let text: String
 
     var body: some View {
-        AIMessage(.user) {
-            AIMessageContent { Text(verbatim: text).textSelection(.enabled) }
-        }
+        Text(verbatim: text).font(ContentFont.reading).textSelection(.enabled)
+            .padding(.horizontal, ControlMetrics.popoverInset).padding(.vertical, ControlMetrics.inset)
+            .background(Palette.action, in: RoundedRectangle(cornerRadius: ControlMetrics.dropdownRadius))
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -139,9 +139,9 @@ struct RecallAIActivity: View {
     let steps: [String]
 
     var body: some View {
-        AITask(title: title, defaultOpen: false) {
+        RecallAIRunActivity(title: title, running: true) {
             ForEach(steps.indices, id: \.self) { index in
-                AITaskItem(steps[index])
+                Text(verbatim: steps[index]).font(ContentFont.caption).foregroundStyle(Palette.secondary)
             }
         }
     }
@@ -155,8 +155,10 @@ struct RecallAIRunActivity<Content: View>: View {
     var warning = false
     @ViewBuilder let content: () -> Content
 
+    @State private var expanded = false
+
     var body: some View {
-        ShadcnDisclosure(spacing: ControlMetrics.inset) { expanded in
+        RecallButton { expanded.toggle() } label: {
             HStack(spacing: ControlMetrics.inset) {
                 if running {
                     RecallLoading(title).controlSize(.small)
@@ -169,12 +171,13 @@ struct RecallAIRunActivity<Content: View>: View {
                 if !detail.isEmpty {
                     Text(verbatim: detail).font(ContentFont.caption).monospacedDigit().lineLimit(1)
                 }
-                ShadcnDisclosureChevron(isOpen: expanded, size: 12)
+                DisclosureGlyph(open: expanded)
             }
             .foregroundStyle(Palette.muted)
             .frame(minHeight: ControlMetrics.compactHeight)
             .contentShape(Rectangle())
-        } content: {
+        }.buttonStyle(FlatButton(.quiet))
+        if expanded {
             VStack(alignment: .leading, spacing: ControlMetrics.inset) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, ControlMetrics.panelInset)
@@ -191,43 +194,123 @@ struct RecallAIArtifact<Actions: View, Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        AIArtifact(title: title, description: detail, actions: actions, content: content)
-    }
-}
-
-struct RecallAICode: View {
-    let language: String
-    let code: String
-    var streaming = false
-
-    var body: some View {
-        AICodeBlock(code: code, language: language, isStreaming: streaming, usesPaletteColors: true)
-    }
-}
-
-struct RecallAIResponse<Content: View, Actions: View>: View {
-    let text: String
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let actions: () -> Actions
-    @State private var copied = false
-
-    var body: some View {
-        HoverActions(alignment: .bottomLeading) { _ in
-            content().frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, ControlMetrics.quickHeight)
-        } actions: {
-            AIMessageActions {
-                AIMessageAction(systemImage: copied ? "checkmark" : "doc.on.doc", tooltip: copied ? L10n.text("已复制") : L10n.text("复制回答")) {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(text, forType: .string)
+        VStack(alignment: .leading, spacing: ControlMetrics.popoverInset) {
+            HStack {
+                VStack(alignment: .leading, spacing: ControlMetrics.labelSpacing) {
+                    Text(verbatim: title).font(ContentFont.heading).lineLimit(2)
+                    if let detail {
+                        Text(verbatim: detail).font(ContentFont.caption).foregroundStyle(Palette.secondary)
+                    }
                 }
+                Spacer(minLength: 0)
                 actions()
-            }.font(ContentFont.caption)
+            }
+            Divider()
+            content()
         }
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            copied = false
+        .padding(ControlMetrics.popoverInset)
+        .background(Palette.section, in: RoundedRectangle(cornerRadius: ControlMetrics.dropdownRadius))
+    }
+}
+
+private struct ResponseSnapshot: Equatable, Sendable {
+    let text: String
+    let streaming: Bool
+    let config: MarkdownRenderConfig
+
+    func render() async -> RenderableDocument {
+        let options = MarkdownParseOption(speculativeRewrite: streaming, imageSupport: config.imageConfig.enabled)
+        let parsed = await MarkdownParserImpl().parse(text: text, option: options)
+        return await RenderableDocument(document: parsed.document, config: config)
+    }
+}
+
+private struct ResponseActions: MarkdownListener {
+    let failed: @MainActor @Sendable (String) -> Void
+
+    @MainActor func onTableCopyTap(content: String) async {
+        NSPasteboard.general.clearContents()
+        if !NSPasteboard.general.setString(content, forType: .string) { failed(L10n.text("复制失败。")) }
+    }
+
+    @MainActor func onTableDownloadTap(content: String) async {
+        guard let url = RecallFilePanel.save(name: "table.md", title: L10n.text("导出 Markdown 正文")) else { return }
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            failed(L10n.text("导出失败，请检查保存位置。"))
+        }
+    }
+
+    func onRender(markdown: RenderableDocument) async {}
+    func onContextMenuAppear(id: String, selectedContent: String) async {}
+    func onContextMenuTap(id: String, selectedContent: String) async {}
+    func onImageTap(image: MarkdownImage) async {}
+}
+
+struct RecallAIResponse<Actions: View>: View {
+    private let text: String
+    private let streaming: Bool
+    private let actions: (() -> Actions)?
+    @State private var copied = false
+    @State private var issue: String?
+    @State private var document = RenderableDocument.empty
+    @Environment(\.recallTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(text: String, streaming: Bool = false) where Actions == EmptyView {
+        self.text = text
+        self.streaming = streaming
+        actions = nil
+    }
+
+    init(text: String, @ViewBuilder actions: @escaping () -> Actions) {
+        self.text = text
+        streaming = false
+        self.actions = actions
+    }
+
+    var body: some View {
+        let config = AssistantTheme.markdown(theme, animate: streaming && !reduceMotion)
+        let snapshot = ResponseSnapshot(text: text, streaming: streaming, config: config)
+        let listener = ResponseActions { issue = $0 }
+        let response = DocumentView(renderableDocument: document, config: config, listener: listener)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+            .environment(\.openURL, OpenURLAction { url in
+                ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+            })
+            .task(id: snapshot) {
+                let rendered = await snapshot.render()
+                guard !Task.isCancelled else { return }
+                document = rendered
+            }
+        if let issue {
+            Text(verbatim: issue).font(ContentFont.caption).foregroundStyle(Palette.warning)
+                .task(id: issue) {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    self.issue = nil
+                }
+        }
+        if let actions {
+            HoverActions(alignment: .bottomLeading) { _ in
+                response.padding(.bottom, ControlMetrics.quickHeight)
+            } actions: {
+                HStack(spacing: ControlMetrics.labelSpacing) {
+                    IconButton(copied ? "checkmark" : "doc.on.doc", copied ? L10n.text("已复制") : L10n.text("复制回答")) {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(text, forType: .string)
+                    }
+                    actions()
+                }.font(ContentFont.caption)
+            }
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        } else {
+            response
         }
     }
 }

@@ -429,6 +429,39 @@ private struct ProposalWriter: TextGeneration {
     #expect(renamed.displayCollectionTitle == "自定义标题" && renamed.cardExcerpt.isEmpty)
 }
 
+@Test @MainActor func webNoticesOnlyPresentFreshResultsWhileVisible() async throws {
+    let workspace = try webSpace(ai: ProposalWriter())
+    workspace.webSettings.policy.matchProjects = false
+    func save(_ address: String) async throws -> WorkspaceRecord {
+        var draft = try workspace.quickDraft(address)
+        draft.analyzeWebPage = true
+        let saved = try await workspace.save(draft)
+        return try await completedWeb(workspace, saved.id)
+    }
+    let existing = try await save(sampleURL)
+    #expect(existing.suggestsResearch)
+    let notices = WebNotices()
+    notices.setVisible(true)
+    notices.start(workspace: workspace) { _ in Issue.record("No user action was requested") }
+    try await Task.sleep(for: .milliseconds(120))
+    #expect(notices.current == nil)
+    let fresh = try await save("https://github.com/example/cedar")
+    for _ in 0..<100 where notices.current == nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(try #require(notices.current).duration == .actionable)
+    _ = try await workspace.dismissWebResearch(fresh)
+    for _ in 0..<100 where notices.current != nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(notices.current == nil)
+    await workspace.reading.updated(existing.id)
+    try await Task.sleep(for: .milliseconds(120))
+    #expect(notices.current == nil)
+    notices.setVisible(false)
+    let hidden = try await save("https://github.com/example/maple")
+    #expect(hidden.suggestsResearch)
+    try await Task.sleep(for: .milliseconds(100))
+    notices.setVisible(true)
+    #expect(notices.current == nil)
+}
+
 @Test func webCaptureAIProposalRestartsAndDismissalPersists() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -1122,4 +1155,35 @@ private actor FirstReadSuspended: ContentProvider {
     #expect(notice.duration == .persistent)
     let toast = NSHostingView(rootView: notice.fixedSize()).fittingSize
     #expect(toast.width == 368 && toast.height > 90)
+}
+
+@Test func repositoryResourcesUseLazyChildrenFromTheSelectedTree() async throws {
+    let requests = WebRequests()
+    let root = "/repos/example/spruce/git/"
+    let directory = String(repeating: "a", count: 40)
+    let blob = String(repeating: "b", count: 40)
+    let reader = PublicReader { url, _ in
+        await requests.record(url)
+        let data: String
+        switch url.path {
+        case root + "trees/HEAD":
+            data = #"{"tree":[{"path":"docs","mode":"040000","type":"tree","sha":"\#(directory)"}]}"#
+        case root + "trees/" + directory:
+            data = #"{"tree":[{"path":"manual.md","mode":"100644","type":"blob","size":12,"sha":"\#(blob)"},{"path":"link","mode":"120000","type":"blob","size":8,"sha":"\#(blob)"}]}"#
+        case root + "blobs/" + blob:
+            data = "测试正文"
+        default: throw WorkspaceError.unavailable
+        }
+        return PublicResponse(status: 200, data: Data(data.utf8), mime: "application/json")
+    }
+    let provider = RepositoryProvider(client: reader)
+    let url = try #require(URL(string: "https://github.com/example/spruce"))
+    let tree = try await provider.resource(at: url)
+    #expect(tree.children.map(\.name) == ["docs/"])
+    #expect(await requests.paths.count == 1)
+    let docs = try await #require(tree.children.first).open()
+    #expect(docs.children.map(\.name) == ["docs/manual.md"])
+    let file = try await #require(docs.children.first).open()
+    #expect(file.text == "测试正文")
+    #expect(await requests.paths.count == 3)
 }

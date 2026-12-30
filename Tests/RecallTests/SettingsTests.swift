@@ -140,7 +140,7 @@ import RecallPlatform
         #expect(DashboardTheme.mint.resolve(in: environment) == preset.swatches[2])
         #expect(Palette.warning.resolve(in: environment) == preset.swatches[3])
         #expect(Palette.ink.resolve(in: environment) == preset.swatches[5])
-        #expect(AssistantTheme.colors(preset).primary == Palette.primary.resolve(in: environment))
+        #expect(AssistantTheme.markdown(preset, animate: false).paragraphStyle.textColor == Palette.ink.resolve(in: environment))
     }
 }
 

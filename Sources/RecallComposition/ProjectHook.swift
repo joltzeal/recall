@@ -70,12 +70,21 @@ struct ProjectHook: Decodable {
             let roots = try ProjectLocation.roots(project.values)
             guard let root = roots.filter({ directory == $0 || directory.hasPrefix($0 == "/" ? "/" : $0 + "/") })
                     .max(by: { $0.count < $1.count }),
-                  try await files.state(client, at: root, project: projectID) == .installed else { return ignored }
+                  [.installed, .legacy].contains(try await files.state(client, at: root, project: projectID)) else { return ignored }
             if client == .antigravity, let paths = workspacePaths {
                 // A single Antigravity conversation can span unrelated projects.
                 for path in paths {
                     guard try await workspace.project(at: path)?.id == project.id else { return ignored }
                 }
+            }
+            if event == "PermissionRequest" {
+                if let session_id, let key = UUID(uuidString: session_id),
+                   let turn_id, let turn = UUID(uuidString: turn_id) {
+                    DistributedNotificationCenter.default().postNotificationName(
+                        .recallApprovalRequested, object: key.uuidString,
+                        userInfo: ["turn": turn.uuidString], deliverImmediately: true)
+                }
+                return ignored
             }
             if event == "SessionStart" {
                 let guidance = """

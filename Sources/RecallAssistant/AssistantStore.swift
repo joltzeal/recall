@@ -215,6 +215,7 @@ struct AssistantStore: Sendable {
         run.remote = input.remote
         run.messageOnly = input.messageOnly
         run.mode = input.executionMode
+        if !input.remote { run.modelID = input.modelID }
         if run.executionMode != .chat, let folder = input.localFolder, folder.isFileURL {
             run.localFolder = input.localFolder
             run.folderIdentity = try AssistantFiles.identity(folder)
@@ -298,6 +299,7 @@ struct AssistantStore: Sendable {
                 retry.automatic = run.automatic
                 retry.remote = run.remote
                 retry.messageOnly = run.messageOnly
+                retry.modelID = run.modelID
                 retry.localFolder = run.localFolder
                 retry.folderIdentity = run.folderIdentity
                 retry.mode = run.mode == .create ? .assist : run.mode

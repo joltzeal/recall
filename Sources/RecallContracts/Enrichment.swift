@@ -24,7 +24,7 @@ public extension Workspace {
         guard let reader = feature(.bookmarks)?.reader as? any PendingSourceReading else { return }
         for record in try await reader.pendingSources() {
             try Task.checkCancellation()
-            await reading.add(record, workspace: self)
+            await reading.add(record, workspace: self, pageMaterial: nil, resumed: true)
         }
     }
 
@@ -275,6 +275,8 @@ public actor ReadingQueue {
         public let id: RecordID
         public let state: State
         public var linked: Set<UUID> = []
+        // Saves, removals and restored jobs also finish, but only a fresh job produces a new result.
+        package var isNewResult = false
     }
     private var observers = [UUID: AsyncStream<Change>.Continuation]()
     private var pending = [WorkspaceRecord]()
@@ -285,6 +287,7 @@ public actor ReadingQueue {
         let revision: Int
         let fetching: Bool
         let pageMaterial: String?
+        let resumed: Bool
         var linked = Set<UUID>()
     }
     private var known = [RecordID: Job]()
@@ -304,8 +307,8 @@ public actor ReadingQueue {
 
     private func removeObserver(_ token: UUID) { observers[token] = nil }
 
-    private func notify(_ id: RecordID, _ state: State, linked: Set<UUID> = []) {
-        let change = Change(id: id, state: state, linked: linked)
+    private func notify(_ id: RecordID, _ state: State, linked: Set<UUID> = [], isNewResult: Bool = false) {
+        let change = Change(id: id, state: state, linked: linked, isNewResult: isNewResult)
         for observer in observers.values { observer.yield(change) }
     }
 
@@ -322,7 +325,7 @@ public actor ReadingQueue {
     public func updated(_ id: RecordID, linked: Set<UUID> = []) {
         // Attach undo information to the queue's single completion event.
         if known[id] != nil { known[id]?.linked.formUnion(linked) }
-        else { notify(id, .finished, linked: linked) }
+        else { notify(id, .finished, linked: linked, isNewResult: !linked.isEmpty) }
     }
 
     public func remove(_ id: RecordID, through revision: Int = .max) {
@@ -337,7 +340,7 @@ public actor ReadingQueue {
         add(record, workspace: workspace, pageMaterial: nil)
     }
 
-    func add(_ record: WorkspaceRecord, workspace: Workspace, pageMaterial: String?) {
+    func add(_ record: WorkspaceRecord, workspace: Workspace, pageMaterial: String?, resumed: Bool = false) {
         guard record.id.feature == workspace.feature(.bookmarks)?.id,
               let address = record.values["url"], record.needsWebWork,
               record.values["fetchPending"].map({ $0 == address }) ?? true,
@@ -346,7 +349,7 @@ public actor ReadingQueue {
         let needsPage = record.values["webJob"] == "analyze" && pageMaterial == nil &&
             record.webResource?.isWebPage == true && workspace.ai != nil && workspace.collectionAI.webEnabled
         known[record.id] = Job(revision: record.revision, fetching: record.values["fetchPending"] != nil || needsPage,
-                               pageMaterial: pageMaterial)
+                               pageMaterial: pageMaterial, resumed: resumed || known[record.id]?.resumed == true)
         pending.removeAll { $0.id == record.id }
         pending.append(record)
         notify(record.id, .reading)
@@ -374,7 +377,7 @@ public actor ReadingQueue {
                 if pending.contains(where: { $0.id == row.id }) {
                     notify(row.id, .progress)
                 } else if let job = known.removeValue(forKey: row.id) {
-                    notify(row.id, state, linked: job.linked)
+                    notify(row.id, state, linked: job.linked, isNewResult: !job.resumed && !Task.isCancelled)
                 }
                 schedule(workspace)
             }

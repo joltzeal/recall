@@ -2,6 +2,7 @@ import SwiftUI
 import RecallContracts
 
 struct PageContent: View {
+    @Environment(\.conversationCenter) var conversations
     @Environment(\.recallShortcuts) private var shortcuts
     @Environment(\.credentialDesk) var credentialDesk
     let model: Workbench
@@ -118,7 +119,19 @@ struct PageContent: View {
                 list(visible)
             }
         case .tools:
-            VStack(spacing: 0) { agentGroups }
+            if let conversations {
+                HStack {
+                    RecallTab(title: L10n.text("会话"), selected: conversations.showsSessions) { conversations.showsSessions = true }
+                    RecallTab(title: L10n.text("项目工具"), selected: !conversations.showsSessions) { conversations.showsSessions = false }
+                }.padding(.horizontal, metrics.rowMargin)
+                if conversations.showsSessions {
+                    ConversationPage(center: conversations).padding(.horizontal, metrics.inset)
+                } else {
+                    VStack(spacing: 0) { agentGroups }
+                }
+            } else {
+                VStack(spacing: 0) { agentGroups }
+            }
         case .notes:
             list(visible)
         default:

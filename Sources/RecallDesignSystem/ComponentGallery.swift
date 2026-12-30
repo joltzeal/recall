@@ -71,6 +71,13 @@ private struct GallerySamples: View {
             notificationsPreview
             section(L10n.text("动效与音效")) {
                 HStack {
+                    RecallActivitySignal(style: .pixel, state: .running)
+                    RecallActivitySignal(style: .cat, state: .idle)
+                    RecallActivitySignal(style: .dog, state: .running)
+                    RecallActivitySignal(style: .wave, state: .approval)
+                    RecallActivitySignal(style: .lights, state: .done)
+                }
+                HStack {
                     RecallCheckbox(L10n.text("置顶"), isOn: $pinned)
                     RecallSegmentedControl(title: L10n.text("显示范围"), selection: $scope,
                                            options: [(0, L10n.text("全部")), (1, L10n.text("进行中")), (2, L10n.text("已完成"))])
@@ -462,15 +469,13 @@ struct AssistantSamples: View {
     var body: some View {
         let code = version == 0 ? "let progress = 1.0" : "let progress = 0.5"
         VStack(alignment: .leading, spacing: ControlMetrics.inset) {
-            RecallAIConversation(count: 1, length: 0, compact: true) {
+            RecallAIConversation(compact: true) {
                 RecallAIQuestion(text: question)
                 RecallAIRunActivity(title: L10n.text("执行过程"), detail: L10n.text("2 次调用")) {
                     RecallLabel(L10n.text("核对资料"), symbol: "checkmark.circle")
                     RecallLabel(L10n.text("生成摘要"), symbol: "checkmark.circle")
                 }
-                RecallAIResponse(text: code) {
-                    RecallAICode(language: "swift", code: code)
-                } actions: {
+                RecallAIResponse(text: "```swift\n\(code)\n```") {
                     RecallButton(L10n.text("填入输入框")) { input = question }
                 }
             }.frame(height: 210)

@@ -155,7 +155,7 @@ private struct ModelField: View {
     }
 }
 
-private struct ModelList: View {
+struct ModelList: View {
     let load: @Sendable () async throws -> [String]
     let current: String
     let select: (String) -> Void

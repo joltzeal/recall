@@ -15,6 +15,7 @@ public extension Feature {
 public struct Workspace: Sendable {
     package var updates: (any UpdateServing)?
     package var projectHooks: (any ProjectHookConfiguring)?
+    package var conversations: (any ConversationReading)?
     package var makeVault: (@Sendable () -> any CredentialVault)?
     package var makeSites: (@Sendable () -> any SiteServing)?
     public package(set) var assistant: (any BotServing)?

@@ -27,7 +27,9 @@ for p in features:
 
 # Keep native construction and the corresponding style policy together.
 control_owners = {
-    "Components/AI.swift": r"\b(?:ShadcnDisclosure|ShadcnDisclosureChevron|AITask)(?:\.init)?\s*[(<{]",
+    "Components/ActivitySignal.swift": r"\bstruct\s+RecallActivitySignal\b",
+    "Components/AI.swift": r"\b(?:DocumentView|StreamedMarkdownView|SwiftStreamingMarkdown\.MarkdownView)(?:\.init)?\s*[(<{]",
+    "NoteMarkdown.swift": r"\b(?:StructuredText|InlineText)(?:\.init)?\s*[(<{]",
     "Components/Gantt.swift": r"\bstruct\s+(?:GanttScale|GanttItem|RecallGantt)\b",
     "Components/History.swift": r"\bstruct\s+(?:RecallTrend|RecallHistoryStrip)\b",
     "Components/PalettePicker.swift": r"\bstruct\s+RecallPalettePicker\b|\b\w+\.swatches\b",
@@ -161,9 +163,10 @@ for path in distribution_inputs():
             failures.append(f"{path.name}:{number} check for local paths or embedded credentials")
 
 localized_literal = re.compile(r'L10n\.(?:text|searchTerms)\(("(?:[^"\\]|\\.)*")')
-shadkit_imports = {
-    "RecallDesignSystem/Theme.swift": {"ShadcnUI", "AIElementsUI"},
-    "RecallDesignSystem/Components/AI.swift": {"ShadcnUI", "AIElementsUI"},
+markdown_imports = {
+    "RecallDesignSystem/NoteMarkdown.swift": {"Textual"},
+    "RecallDesignSystem/Components/AI.swift": {"SwiftStreamingMarkdown"},
+    "RecallDesignSystem/Theme.swift": {"SwiftStreamingMarkdown"},
 }
 for tree, path in sorted((tree, path) for tree in source_roots for path in tree.rglob("*.swift")):
     target = path.relative_to(tree).parts[0]
@@ -190,7 +193,7 @@ for tree, path in sorted((tree, path) for tree in source_roots for path in tree.
             if re.search(r'"[^"\n]*[\u4e00-\u9fff]', remaining):
                 failures.append(f"{path.name}:{number} localize interface text")
     for module in re.findall(r"\bimport\s+(?:(?:class|struct|protocol|enum|typealias|func|var|let)\s+)?(\w+)", code):
-        if module in shadkit_imports.get(path.relative_to(tree).as_posix(), set()):
+        if module in markdown_imports.get(path.relative_to(tree).as_posix(), set()):
             continue
         if module not in allowed.get(target, set()):
             failures.append(f"{path.name} imports {module} in {target}")

@@ -8,8 +8,8 @@
     <key>CFBundleIconFile</key><string>Recall.icns</string>
     <key>CFBundleName</key><string>Recall</string>
     <key>CFBundleExecutable</key><string>Recall</string>
-    <key>CFBundleVersion</key><string>16</string>
-    <key>CFBundleShortVersionString</key><string>0.8.6</string>
+    <key>CFBundleVersion</key><string>17</string>
+    <key>CFBundleShortVersionString</key><string>0.8.7</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>UTExportedTypeDeclarations</key>
     <array>
@@ -36,7 +36,7 @@
             <key>CFBundleURLSchemes</key><array><string>recall-task</string></array>
         </dict>
     </array>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSServices</key>
     <array>
         <dict>

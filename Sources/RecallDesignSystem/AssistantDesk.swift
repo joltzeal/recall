@@ -309,7 +309,8 @@ final class BotInput {
     var error: String?
     var busy = false
     var folder: URL?
-    var mode = BotMode.assist {
+    var modelID: String?
+    var mode = BotMode.chat {
         didSet {
             if mode == .chat { selectFolder(nil) }
         }
@@ -367,6 +368,7 @@ final class BotInput {
         guard !busy, valid else { return }
         var run = BotRun(job: job, text: text, materials: materials)
         run.mode = mode
+        run.modelID = modelID
         run.messageOnly = messageOnly || mode == .chat
         run.localFolder = folder
         run.shareNames = shareNames
@@ -381,7 +383,6 @@ final class BotInput {
                 if fresh { desk.sent(job) }
                 if text == run.text { text = "" }
                 if folder == run.localFolder { selectFolder(nil) }
-                mode = .assist
                 materials.removeAll { run.materials.contains($0) }
                 await desk.reload()
                 completion()

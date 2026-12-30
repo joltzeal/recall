@@ -29,6 +29,8 @@ enum RepositoryContent {
 
     private struct Tree: Decodable {
         let tree: [File]
+        let truncated: Bool?
+        let sha: String?
     }
 
     private enum Role: Int {
@@ -83,6 +85,41 @@ enum RepositoryContent {
             guard let start = lines.first?.startIndex else { return nil }
             return path + "\n" + ContextManager.fit(String(code[start...]), bytes: limit)
         }
+    }
+
+    /// Resolve HEAD once. Descendants use the immutable object IDs from their parent.
+    static func directory(repository: String, client: PublicReader, treeID: String = "HEAD",
+                          path: String = "") async throws -> ContentResource {
+        guard let api = URL(string: "https://api.github.com/repos/" + repository + "/git/") else {
+            throw WorkspaceError.unavailable
+        }
+        let response = try await client.request(api.appending(path: "trees/" + treeID), "application/vnd.github+json")
+        guard response.status == 200 else { throw WorkspaceError.webHTTP(response.status) }
+        let tree = try JSONDecoder().decode(Tree.self, from: response.data)
+        try Task.checkCancellation()
+        let children = tree.tree.compactMap { entry -> ContentResource.Child? in
+            guard entry.sha.count == 40, entry.sha.allSatisfy(\.isHexDigit),
+                  !entry.path.contains(where: \.isNewline), !entry.path.contains("/") else { return nil }
+            let name = path + entry.path
+            if entry.type == "tree", entry.mode == "040000" {
+                return ContentResource.Child(name + "/") {
+                    try await directory(repository: repository, client: client, treeID: entry.sha, path: name + "/")
+                }
+            }
+            guard entry.type == "blob", ["100644", "100755"].contains(entry.mode),
+                  let size = entry.size, size <= 2_097_152 else { return nil }
+            return ContentResource.Child(name) {
+                let file = try await client.request(api.appending(path: "blobs/" + entry.sha), "application/vnd.github.raw+json")
+                guard file.status == 200 else { throw WorkspaceError.webHTTP(file.status) }
+                guard !file.data.contains(0), let text = String(data: file.data, encoding: .utf8) else {
+                    throw WorkspaceError.invalid(L10n.text("网页没有可读取的文本。"))
+                }
+                return ContentResource(text: text)
+            }
+        }
+        let partial = tree.truncated == true || children.count != tree.tree.count
+        let title = "\(repository)/\(path) · tree \(tree.sha ?? treeID)" + (partial ? " (partial)" : "")
+        return ContentResource(text: title, children: children)
     }
 
     static func codeContext(path: String, client: PublicReader) async throws -> String {

@@ -122,8 +122,13 @@ public enum WebDestination: Equatable, Sendable {
     case research(UUID)
 }
 
+@MainActor package protocol WebNoticePresenting: AnyObject {
+    var current: WebNotice? { get }
+    func setVisible(_ visible: Bool)
+}
+
 extension EnvironmentValues {
-    @Entry package var webNotice: WebNotice? = nil
+    @Entry package var webNotices: (any WebNoticePresenting)?
 }
 
 public struct WebNotice: View, Identifiable {

@@ -37,7 +37,7 @@ These views follow a sample project, *Tidepool Field Guide*. Select an image to 
 
 ## Install
 
-Recall requires macOS 14 or later. For Apple silicon, download the disk image and matching `.sha256` file from [GitHub Releases](https://github.com/joltzeal/recall/releases). If a release is unavailable, [build from source](#build-from-source).
+Recall requires macOS 15 or later. For Apple silicon, download the disk image and matching `.sha256` file from [GitHub Releases](https://github.com/joltzeal/recall/releases). If a release is unavailable, [build from source](#build-from-source).
 
 Verify the image in the download folder.
 

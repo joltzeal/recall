@@ -27,13 +27,14 @@ struct BotComposer: View {
     @FocusState private var focused: Bool
     @State private var advanced: BotJob?
     @State private var permissions = false
+    @State private var choosingModel = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: ControlMetrics.inset) {
             if let draft = Binding($input.proposed) {
                 planCard(draft)
             } else {
-                RecallAIComposer(text: $input.text, focus: $focused, placeholder: desk.isFresh(job.id) ? L10n.text("交办一件事，或拖入资料…") : L10n.text("发消息或拖入资料…"),
+                RecallAIComposer(text: $input.text, focus: $focused, placeholder: input.mode == .chat ? L10n.text("发消息或拖入资料…") : L10n.text("交办一件事，或拖入资料…"),
                                  compact: compact || desk.isFresh(job.id), canSend: input.valid && !job.paused, sending: input.busy,
                                  submitTitle: compact ? L10n.text("后台处理") : L10n.text("发送"), send: send) {
                     if let folder = input.folder {
@@ -84,44 +85,76 @@ struct BotComposer: View {
     }
 
     @ViewBuilder private var tools: some View {
-        IconButton("plus", L10n.text("添加文件或图片")) { importing = true }
-        IconButton("paperclip", L10n.text("选择工作台资料")) { picking = true }
-            .recallDropdown(isPresented: $picking) {
-                BotPicker(workspace: desk.workspace) { source in
-                    input.append(BotMaterial(title: source.title, text: source.text, record: source.id))
-                    picking = false
-                }
+        RecallIconMenu(title: L10n.text("资料"), symbol: "plus") {
+            RecallButton(L10n.text("添加文件或图片")) { importing = true }
+            RecallButton(L10n.text("选择工作台资料")) { picking = true }
+            if input.mode != .chat {
+                RecallButton(L10n.text("选择本次工作目录")) { chooseFolder() }
             }
-        IconButton("folder", L10n.text("选择本次工作目录")) { chooseFolder() }.disabled(input.mode == .chat)
-        RecallButton(input.mode.localizedLabel + " ⌄") { permissions = true }
-            .buttonStyle(Pill())
-            .recallPopover(isPresented: $permissions) { permissionPanel }
-        if let link = CapturedLink(input.text), desk.workspace.provider(for: link.address) != nil {
-            RecallButton(L10n.text("读取网页")) { input.readLink(link, workspace: desk.workspace) }.buttonStyle(Pill())
+            if let link = CapturedLink(input.text), desk.workspace.provider(for: link.address) != nil {
+                RecallButton(L10n.text("读取网页")) { input.readLink(link, workspace: desk.workspace) }
+            }
+            if input.materials.isEmpty, input.folder == nil, input.valid {
+                RecallButton(L10n.text("预览计划")) { previewPlan() }
+            }
         }
-        if input.materials.isEmpty, input.folder == nil, input.valid {
-            IconButton("calendar", L10n.text("预览计划")) {
-                input.error = nil
-                if let plan = BotJob.suggested(input.text, bot: job.bot) {
-                    input.proposed = plan
-                } else {
-                    var draft = BotJob(bot: job.bot, name: String(input.text.prefix(26)))
-                    draft.goal = input.text
-                    advanced = draft
+        .recallDropdown(isPresented: $picking) {
+            BotPicker(workspace: desk.workspace) { source in
+                input.append(BotMaterial(title: source.title, text: source.text, record: source.id))
+                picking = false
+            }
+        }
+        RecallSegmentedControl(title: L10n.text("执行方式"), selection: Binding(
+            get: { input.mode != .chat },
+            set: { agent in
+                if !agent { input.mode = .chat }
+                else if input.mode == .chat { input.mode = .assist }
+            }
+        ), options: [(false, L10n.text("对话")), (true, "Agent")]).fixedSize()
+        if input.mode != .chat {
+            RecallButton(input.mode.localizedLabel) { permissions = true }
+                .buttonStyle(Pill(compact: true))
+                .recallPopover(isPresented: $permissions) { permissionPanel }
+        }
+        if let setting = desk.workspace.ai?.modelSetting,
+           desk.workspace.ai is any ConversationModelRouting, let load = setting.models {
+            let current = input.modelID ?? setting.currentValue
+            DropdownButton(title: current, presented: $choosingModel, compact: true)
+                .recallHelp(current)
+                .frame(maxWidth: ControlMetrics.popoverWidth / 2)
+                .recallDropdown(isPresented: $choosingModel) {
+                    VStack(alignment: .leading, spacing: ControlMetrics.labelSpacing) {
+                        RecallButton(L10n.text("恢复默认")) {
+                            input.modelID = nil
+                            choosingModel = false
+                        }
+                        ModelList(load: load, current: current) { id in
+                            input.modelID = id
+                            choosingModel = false
+                        }
+                    }
                 }
-            }.disabled(job.paused)
         }
         if job.paused {
             Text(L10n.text("任务已暂停")).foregroundStyle(Palette.muted)
-        } else if !compact {
-            Text(L10n.text("⇧ ↵ 换行")).foregroundStyle(Palette.dim)
+        }
+    }
+
+    private func previewPlan() {
+        input.error = nil
+        if let plan = BotJob.suggested(input.text, bot: job.bot) {
+            input.proposed = plan
+        } else {
+            var draft = BotJob(bot: job.bot, name: String(input.text.prefix(26)))
+            draft.goal = input.text
+            advanced = draft
         }
     }
 
     private var permissionPanel: some View {
         VStack(alignment: .leading, spacing: ControlMetrics.inset) {
             Text(L10n.text("本次交办权限")).bold()
-            let modes = BotMode.allCases.filter { $0 != .create || input.folder != nil }
+            let modes = BotMode.allCases.filter { $0 != .chat && ($0 != .create || input.folder != nil) }
             RecallSelect(title: L10n.text("执行方式"), selection: $input.mode, options: modes.map { ($0, $0.localizedLabel) })
             Group {
                 switch input.mode {

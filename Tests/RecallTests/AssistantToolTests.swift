@@ -29,15 +29,27 @@ private final class ToolGateway: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let url = request.url, url.path == "/v1/chat/completions",
               let payload = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-              let messages = payload["messages"] as? [[String: Any]] else {
+              let transcript = payload["messages"] as? [[String: Any]],
+              transcript.first?["role"] as? String == "system",
+              let instructions = transcript.first?["content"] as? String,
+              !instructions.contains("inspect_files"), !instructions.contains("propose_trash"),
+              transcript.dropFirst().first?["role"] as? String == "user" else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
+        let messages = Array(transcript.dropFirst())
         let definitions = payload["tools"] as? [[String: Any]]
         let names = definitions?.compactMap { ($0["function"] as? [String: Any])?["name"] as? String } ?? []
         var code = 200
         let reply: String
-        if payload["model"] as? String == "continue" && messages.count == 1 {
+        if payload["model"] as? String == "conversation" {
+            let roles = messages.compactMap { $0["role"] as? String }
+            let contents = messages.compactMap { $0["content"] as? String }
+            let first = roles == ["user"] && contents == ["第一问"]
+            let second = roles == ["user", "assistant", "user"] && contents == ["第一问", "[重要]第一答", "追问"]
+            if definitions != nil || instructions.contains("[需要你]") || !(first || second) { code = 400 }
+            reply = #"data: {"choices":[{"delta":{"content":"[重要]第一答"},"finish_reason":"stop"}]}"#
+        } else if payload["model"] as? String == "continue" && messages.count == 1 {
             reply = #"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"p","function":{"name":"update_plan","arguments":"{\"steps\":\"running 核对\"}"}}]},"finish_reason":"tool_calls"}]}"#
         } else if payload["model"] as? String == "continue" && messages.count == 3 {
             reply = #"data: {"choices":[{"delta":{"content":"我来核对。"},"finish_reason":"stop"}]}"#
@@ -55,9 +67,9 @@ private final class ToolGateway: URLProtocol, @unchecked Sendable {
             data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"incomplete","function":{"name":"current_time","arguments":"{}"}}]}}]}
             data: [DONE]
             """#
-        } else if payload["model"] as? String == "search" && messages.count == 1 {
+        } else if payload["model"] as? String == "search" && messages.last?["role"] as? String == "user" {
             reply = #"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"find-id","function":{"name":"search_workspace","arguments":"{\"query\":\"会议纪要\"}"}}]},"finish_reason":"tool_calls"}]}"#
-        } else if payload["model"] as? String == "search" && messages.count == 3,
+        } else if payload["model"] as? String == "search" && messages.last?["tool_call_id"] as? String == "find-id",
                   let result = messages.last?["content"] as? String, result.contains((AppLanguage.current == .english ? "Found" : "找到")), !result.contains("复盘") {
             reply = #"data: {"choices":[{"delta":{"content":"找到匹配资料"},"finish_reason":"stop"}]}"#
         } else if messages.count == 6, messages[4]["tool_call_id"] as? String == "task-id",
@@ -132,6 +144,8 @@ private func finishedRun(_ service: any BotServing, input: String) async throws 
     #expect(quickView.fittingSize.width <= 621)
     for target in [draft, quick] {
         let input = desk.inputFor(target.id, quick: target.id == quick.id)
+        #expect(input.mode == .chat)
+        input.mode = .assist
         input.text = "核对材料 " + target.name
         input.send(to: desk, job: target.id, completion: {})
         let deadline = ContinuousClock.now + .seconds(8)
@@ -143,6 +157,7 @@ private func finishedRun(_ service: any BotServing, input: String) async throws 
         await desk.reload()
         let result = try #require(try await service.history(job: target.id, query: "", before: nil).first)
         #expect(result.status == .done && result.result == "核对完毕。")
+        #expect(input.mode == .assist)
         #expect(desk.jobs.contains { $0.temporary && $0.id == target.id && $0.name == result.text })
     }
     #expect(desk.quickTarget.id != quick.id && desk.selected == draft.id && !desk.composingNew)
@@ -244,4 +259,63 @@ private func finishedRun(_ service: any BotServing, input: String) async throws 
     #expect(try await workspace.search("回访客户").isEmpty)
     #expect(try await workspace.search("会议纪要").isEmpty)
     await service.shutdown()
+}
+
+private struct RoutedConversation: ConversationModelRouting {
+    var modelSetting: ModelSetting? {
+        ModelSetting(key: "test.model", label: "测试模型", defaultValue: "fallback") { ["conversation", "fallback"] }
+    }
+
+    func generate(_ text: String) async throws -> String { throw WorkspaceError.unavailable }
+
+    func conversationModel(id: String?) throws -> any ConversationModel {
+        try gateway(id ?? "fallback")
+    }
+}
+
+@Test @MainActor func assistantConversationSendsRolesWithoutToolsAndKeepsMode() async throws {
+    let workspace = try Composition.assemble([], file: nil, ai: RoutedConversation(), embedding: nil)
+    let service = try #require(workspace.assistant)
+    _ = try await service.connect()
+    let desk = AssistantDesk(workspace: workspace, service: service)
+    desk.newChat()
+    let job = desk.job.id
+    desk.input.modelID = "conversation"
+    for question in ["第一问", "追问"] {
+        let input = desk.input
+        #expect(input.mode == .chat)
+        input.text = question
+        input.send(to: desk, job: job) {}
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            let row = try await service.history(job: job, query: "", before: nil).first
+            if !input.busy, row?.text == question, row?.active == false { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let row = try #require(try await service.history(job: job, query: "", before: nil).first)
+        #expect(row.text == question && row.result == "[重要]第一答" && !row.important)
+        #expect(row.modelID == "conversation" && input.modelID == "conversation")
+        #expect(row.status == .done && row.toolCards.isEmpty && input.mode == .chat)
+    }
+    desk.newChat()
+    #expect(desk.input.modelID == nil)
+    #expect(desk.inputFor(job, quick: false).modelID == "conversation")
+    await service.shutdown()
+}
+
+@Test @MainActor func assistantComposerFitsModelAndModeAtCompactWidths() throws {
+    _ = NSApplication.shared
+    let workspace = try Composition.assemble([], file: nil, ai: RoutedConversation(), embedding: nil)
+    let desk = AssistantDesk(workspace: workspace, service: try #require(workspace.assistant))
+    desk.input.modelID = String(repeating: "long/model-name", count: 8)
+    for mode in [BotMode.chat, .investigate, .assist] {
+        desk.input.mode = mode
+        for width: CGFloat in [360, 520, 760] {
+            let composer = BotComposer(desk: desk, input: desk.input, job: desk.job, compact: width < 520) {}
+            let host = NSHostingView(rootView: composer.frame(maxWidth: width).recallAppearance())
+            host.layoutSubtreeIfNeeded()
+            #expect(host.fittingSize.width <= width + 1)
+            #expect((40...280).contains(host.fittingSize.height))
+        }
+    }
 }

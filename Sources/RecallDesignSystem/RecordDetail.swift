@@ -25,6 +25,14 @@ extension PageContent {
     }
 
     @ViewBuilder func recordExtras(_ row: WorkspaceRecord) -> some View {
+        if feature.layout == .tasks, let conversations, let item = AgentConversation.linked(to: row) {
+            RecallButton {
+                Task { await conversations.open(item) }
+            } label: {
+                RecallLabel(L10n.text("在 %@ 中打开原对话", item.app.label), symbol: "ArrowUpRight")
+            }.buttonStyle(Pill()).padding(.vertical, ControlMetrics.inset)
+            if let message = conversations.feedback { Text(message).font(ContentFont.caption) }
+        }
         if tab == .all && feature.layout.captureLabel != nil {
             RecordInsights(model: model, row: row).id(row.id)
         }

@@ -122,6 +122,15 @@ public struct RepositoryProvider: RepositoryCodeReading {
                               metadata: metadata.compactMapValues { $0 })
     }
 
+    public func resource(at url: URL) async throws -> ContentResource {
+        guard supports(url) else { throw WorkspaceError.unavailable }
+        if let path = CapturedLink.repository(url) {
+            return try await RepositoryContent.directory(repository: path, client: client)
+        }
+        let page = try await read(url)
+        return ContentResource(text: [page.title, page.description, page.text].joined(separator: "\n"))
+    }
+
     public func codeContext(for url: URL) async throws -> String {
         guard supports(url), let path = CapturedLink.repository(url) else { throw WorkspaceError.unavailable }
         return try await RepositoryContent.codeContext(path: path, client: client)

@@ -4,14 +4,21 @@ public enum ContextManager {
     /// Budget the escaped string before it becomes part of a JSON message.
     package static func fit(_ text: String, bytes: Int) -> String {
         var remaining = bytes - 3
+        let portion = takePrefix(text, remaining: &remaining)
+        return portion.utf8.count == text.utf8.count ? text : portion + "…"
+    }
+
+    /// Keep the unused budget for subsequent lines and pagination markers.
+    package static func takePrefix(_ text: String, remaining: inout Int) -> String {
         for index in text.unicodeScalars.indices {
             let scalar = text.unicodeScalars[index]
-            switch scalar.value {
-            case 0..<32: remaining -= 6
-            case 34, 92: remaining -= 2
-            default: remaining -= scalar.utf8.count
+            let cost = switch scalar.value {
+            case 0..<32: 6
+            case 34, 92: 2
+            default: scalar.utf8.count
             }
-            if remaining < 0 { return String(text.unicodeScalars[..<index]) + "…" }
+            guard cost <= remaining else { return String(text.unicodeScalars[..<index]) }
+            remaining -= cost
         }
         return text
     }

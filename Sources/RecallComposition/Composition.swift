@@ -22,6 +22,7 @@ public enum Composition {
                             media: FileCollectionProvider(settings: { CollectionProcessingOptions.stored() }),
                             decision: magpie)
         workspace.updates = GitHubUpdates(bundle: .main)
+        workspace.conversations = LocalConversations()
         if let binary = Bundle.main.executableURL { workspace.projectHooks = ProjectHookFiles(binary: binary) }
         return workspace
     }
@@ -30,6 +31,7 @@ public enum Composition {
                                 tools: [CollaborationTool] = [], embedding: (any LocalEmbedding)? = SystemEmbedding(),
                                 adapters: [any KnowledgeAdapter] = [TextFileAdapter(), MediaFileAdapter()],
                                 providers: [any ContentProvider]? = nil,
+                                assistantLookups: [CollaborationTool] = [],
                                 collectionFactory: CollectionFactory? = nil,
                                 media: any CollectionMediaAnalyzing = FileCollectionProvider(),
                                 decision: (any DecisionServing)? = nil, collectionAI: CollectionAI = CollectionAI(),
@@ -55,8 +57,9 @@ public enum Composition {
                              media: media)
         workspace.makeVault = { LocalVault(storage: storage) }
         workspace.makeSites = { SiteService(storage: storage, probe: SiteHTTP.check) }
-        workspace.assistant = AssistantService(storage: storage, workspace: workspace,
-                                               channel: file == nil ? nil : TelegramChannel())
+        workspace.assistant = try AssistantService(storage: storage, workspace: workspace,
+                                                   channel: file == nil ? nil : TelegramChannel(),
+                                                   lookups: assistantLookups)
         return workspace
     }
 }

@@ -121,7 +121,8 @@ private struct ProjectHookRow: View {
                     RecallButton(L10n.text("移除")) { update(false) }
                 }
                 if state != .installed {
-                    RecallButton(state == .outdated ? L10n.text("修复配置") : L10n.text("启用")) { confirm = true }
+                    RecallButton(state == .legacy ? L10n.text("更新配置") :
+                        state == .outdated ? L10n.text("修复配置") : L10n.text("启用")) { confirm = true }
                         .disabled(row.values["projectAccess"] != "1")
                 } else {
                     Text(row.values["projectAccess"] == "1" ? L10n.text("已配置") : L10n.text("已停用"))
@@ -137,6 +138,7 @@ private struct ProjectHookRow: View {
             RecallButton(L10n.text("启用")) { update(true) }
         } message: {
             Text(L10n.text("将 Recall 的程序路径和项目标识写入此目录的 %@/hooks.json。客户端在会话开始时取得回写说明，并调用本机 Recall 记录编辑工具调用和每轮结果。", "\(client.directory)"))
+            if client == .codex { Text(L10n.text("收到审批请求时提醒你在 Codex 中处理。")) }
         }
         if let failure { Text(verbatim: failure).foregroundStyle(Palette.warning) }
     }

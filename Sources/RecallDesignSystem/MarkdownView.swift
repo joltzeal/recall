@@ -5,8 +5,6 @@ struct MarkdownView: View {
     let text: String
     var textColor = Palette.secondary
     var compact = false
-    var assistant = false
-    var streaming = false
     var picture: ((String, String) -> AnyView)?
     @State private var expanded = false
     @State private var blocks = [MarkdownBlock]()
@@ -23,8 +21,8 @@ struct MarkdownView: View {
                     .buttonStyle(FlatButton(.quiet)).font(ContentFont.caption).foregroundStyle(Palette.nav)
             }
         }
-        .font(compact ? ContentFont.record : (assistant ? ContentFont.reading : ContentFont.body)).foregroundStyle(textColor)
-        .lineSpacing(assistant ? 6 : 4).textSelection(.enabled)
+        .font(compact ? ContentFont.record : ContentFont.body).foregroundStyle(textColor)
+        .lineSpacing(4).textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { url in
             ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
         })
@@ -92,16 +90,12 @@ struct MarkdownView: View {
         case .rule:
             Palette.divider.frame(height: 1).padding(.vertical, 4)
         case .code(let language, let code):
-            if assistant {
-                RecallAICode(language: language, code: code, streaming: streaming)
-            } else {
-                VStack(alignment: .leading, spacing: 7) {
-                    if !language.isEmpty { Text(language).font(ContentFont.caption).foregroundStyle(Palette.muted) }
-                    ScrollView(.horizontal) {
-                        Text(verbatim: code).font(ContentFont.code).fixedSize()
-                    }
-                }.padding(12).background(Palette.canvas, in: RoundedRectangle(cornerRadius: 7))
-            }
+            VStack(alignment: .leading, spacing: 7) {
+                if !language.isEmpty { Text(language).font(ContentFont.caption).foregroundStyle(Palette.muted) }
+                ScrollView(.horizontal) {
+                    Text(verbatim: code).font(ContentFont.code).fixedSize()
+                }
+            }.padding(12).background(Palette.canvas, in: RoundedRectangle(cornerRadius: 7))
         case .table(let rows):
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 1, verticalSpacing: 1) {

@@ -1,17 +1,22 @@
 import Foundation
+import GRDB
 import RecallContracts
 import RecallPlatform
 
-enum AssistantFunction: Equatable {
+enum AssistantFunction: Equatable, Sendable {
+    case observation(CollaborationTool)
     case search, task, note, reminder, disk, clock, command, inspect, trash, plan
     case file(BotFileOperation)
     case process(BotProcessOperation)
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.rawValue == rhs.rawValue }
 
     static let allCases: [Self] = [.search, .task, .note, .reminder, .disk, .clock, .command, .inspect, .trash, .plan]
         + BotFileOperation.allCases.map(Self.file) + BotProcessOperation.allCases.map(Self.process)
 
     var rawValue: String {
         switch self {
+        case .observation(let tool): tool.name
         case .search: "search_workspace"
         case .task: "create_task"
         case .note: "create_note"
@@ -29,6 +34,8 @@ enum AssistantFunction: Equatable {
 
     var definition: ModelFunction {
         switch self {
+        case .observation(let tool):
+            ModelFunction(tool.name, tool.description, fields: tool.arguments, required: tool.required.sorted())
         case .plan:
             ModelFunction(rawValue, L10n.text("多步任务开始与进展时提交完整计划，按实际进展调整。每行一项。"),
                           fields: ["steps": L10n.text("每行用 pending、running、done 或 skipped 开头，空格后写步骤描述，最多 16 行")],
@@ -51,7 +58,7 @@ enum AssistantFunction: Equatable {
         case .disk:
             ModelFunction(rawValue, L10n.text("读取这台 Mac 的系统盘可用空间和总容量。"))
         case .command:
-            ModelFunction(rawValue, L10n.text("执行只读 macOS 命令。允许的命令及参数选项为 ") + AssistantEnvironment.commandOptions(files: false),
+            ModelFunction(rawValue, "Run a read-only system command. See inspect_environment for options.",
                           fields: ["name": L10n.text("命令名"), "argument": L10n.text("方括号内的一种完整选项，无参数时省略")], required: ["name"])
         case .inspect:
             ModelFunction(rawValue, L10n.text("枚举一层文件并统计实际分配的字节数，可用返回的目录编号继续深入。时间为最近修改时间，递归时含子项。每页 16 项。"),
@@ -80,7 +87,7 @@ enum AssistantFunction: Equatable {
         }
     }
 
-    func parse(_ call: ModelCall) throws -> BotAction {
+    func parse(_ call: ModelCall) throws -> ToolInvocation {
         let schema = definition
         guard call.arguments.utf8.count <= 65536,
               let fields = try? JSONDecoder().decode(Values.self, from: Data(call.arguments.utf8)),
@@ -90,6 +97,12 @@ enum AssistantFunction: Equatable {
         }
         let action: BotAction
         switch self {
+        case .observation(let tool):
+            guard tool.accepts(fields) else { throw WorkspaceError.unavailable }
+            return ToolInvocation(action: .observation(name: tool.name, title: tool.title)) {
+                guard case .text(let text) = try await tool.call(fields) else { throw WorkspaceError.unavailable }
+                return ContextManager.fit(text, bytes: 16384)
+            }
         case .file(let op): action = .file(op, fields)
         case .process(let op): action = .process(op, fields)
         case .plan: action = .plan(try BotPlanStep.parse(fields["steps"] ?? ""))
@@ -117,13 +130,19 @@ enum AssistantFunction: Equatable {
         case .clock: action = .clock
         }
         try action.validate()
-        return action
+        return ToolInvocation(action: action)
     }
 }
 
+struct ToolInvocation: Sendable {
+    let action: BotAction
+    var read: (@Sendable () async throws -> String)?
+}
+
 extension BotAction {
-    var function: AssistantFunction {
+    var function: AssistantFunction? {
         switch self {
+        case .observation: nil
         case .file(let op, _): .file(op)
         case .process(let op, _): .process(op)
         case .plan: .plan
@@ -159,7 +178,7 @@ extension BotAction {
         case .trash(_, let reason): try check(reason, limit: 1200)
         case .file(let op, let fields):
             if op.writes { try check(fields["reason"] ?? "", limit: 1200) }
-        case .disk, .clock, .command, .inspect, .plan, .process: break
+        case .observation, .disk, .clock, .command, .inspect, .plan, .process: break
         }
     }
 }
@@ -182,7 +201,7 @@ extension BotRun {
 }
 
 extension AssistantService {
-    var enabledFunctions: [AssistantFunction] {
+    nonisolated var enabledFunctions: [AssistantFunction] {
         let disabled = AssistantEnvironment.disabledTools
         return AssistantFunction.allCases.filter { $0.available(in: workspace, disabled: disabled) }
     }
@@ -191,9 +210,13 @@ extension AssistantService {
                      processes: AssistantProcesses, progress: @escaping @Sendable (String) async -> Void) async throws -> BotTool {
         try Task.checkCancellation()
         try action.validate()
-        guard ToolRegistry(run: run).permits(action.function), enabledFunctions.contains(action.function) else { throw WorkspaceError.invalid(L10n.text("工具已停用或不可用。")) }
+        guard let function = action.function, ToolRegistry(run: run).permits(function),
+              enabledFunctions.contains(function) else {
+            throw WorkspaceError.invalid(L10n.text("工具已停用或不可用。"))
+        }
         var item = BotTool(action)
         switch action {
+        case .observation: throw WorkspaceError.conflict
         case .file(let op, let fields):
             return try await AssistantFiles.prepare(op, fields: fields, run: run, references: references, proposals: proposals)
         case .process(let op, let fields):
@@ -237,6 +260,22 @@ extension AssistantService {
 }
 
 extension BotTool {
+    var isPolling: Bool {
+        if case .process(.output, _) = action { return true }
+        return false
+    }
+
+    var planSteps: [BotPlanStep]? {
+        if case .plan(let steps) = action, state == .completed { return steps }
+        return nil
+    }
+
+    var contextSummary: String {
+        if case .observation = action { return action.title }
+        if case let .trash(ref, _) = action { return action.title + " " + ref + " " + observation }
+        return action.title + " " + observation
+    }
+
     func output(for run: BotRun) -> String {
         if case .inspect = action, run.sharesNames {
             let entries = (files ?? []).map { $0.summary + " " + $0.url.lastPathComponent.debugDescription }
@@ -250,7 +289,7 @@ extension BotTool {
         switch action {
         case .inspect:
             return ([receipt] + (files ?? []).map(\.summary)).joined(separator: "\n")
-        case .command, .search, .disk, .clock, .process, .plan: return receipt
+        case .observation, .command, .search, .disk, .clock, .process, .plan: return receipt
         case .file(let op, _) where !op.writes: return L10n.text("正文工具已结束。")
         case .file where state == .completed: return receipt
         case .trash, .task, .note, .reminder, .file:
@@ -260,6 +299,27 @@ extension BotTool {
             case .failed: return receipt
             case .completed: return L10n.text("用户已确认并执行。")
             }
+        }
+    }
+}
+
+extension AssistantStore {
+    /// Persist preauthorized creations while retaining the worker's lease.
+    /// A later cancellation or model failure must not hide a completed action.
+    func create(_ item: BotTool, work: Assignment) async throws -> BotTool {
+        try await storage.write { db in
+            guard var run = try Self.read(db, "WHERE id=? AND attempt=?", [work.run.id.uuidString, work.token]).first,
+                  run.executionMode == .create, run.status == .running,
+                  case .file(let op, _) = item.action, op.creates else { throw CancellationError() }
+            try Task.checkCancellation()
+            var completed = item
+            completed.directoryIdentity = try AssistantFiles.apply(item, in: run)
+            completed.state = .completed
+            completed.receipt = "已按本次授权执行 · " + op.title
+            run.tools = run.toolCards + [completed]
+            try db.execute(sql: "UPDATE assistant_runs SET body=? WHERE id=? AND attempt=?",
+                           arguments: [try JSONEncoder().encode(run), run.id.uuidString, work.token])
+            return completed
         }
     }
 }

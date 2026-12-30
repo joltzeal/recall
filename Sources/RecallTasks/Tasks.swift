@@ -94,9 +94,31 @@ public enum Tasks {
     }
 }
 
-private struct TaskList: InboxCounting, RecordBatchReading, BoardEventReading, TaskHandoff {
+private struct TaskList: InboxCounting, RecordBatchReading, BoardEventReading, TaskHandoff, ConversationTaskWriting {
     let store: DocumentStore
     let storage: Storage
+
+    private struct ExistingTask: Error { let key: UUID }
+
+    func addConversationTask(_ draft: Draft) async throws -> (record: WorkspaceRecord, created: Bool) {
+        guard let app = draft.values["conversationApp"], let key = draft.values["conversationID"] else {
+            throw WorkspaceError.unavailable
+        }
+        do {
+            let saved = try await store.save(draft, beforeWrite: { db in
+                let match = try String.fetchOne(db, sql: """
+                    SELECT id FROM tasks WHERE deletedAt IS NULL
+                    AND json_extract(CAST(payload AS TEXT), '$.conversationApp') = ?
+                    AND json_extract(CAST(payload AS TEXT), '$.conversationID') = ? LIMIT 1
+                    """, arguments: [app, key])
+                if let match, let id = UUID(uuidString: match) { throw ExistingTask(key: id) }
+            }, inTransaction: { _, _ in })
+            return (saved, true)
+        } catch let existing as ExistingTask {
+            guard let record = try await store.records(keys: [existing.key]).first else { throw WorkspaceError.conflict }
+            return (record, false)
+        }
+    }
 
     func events(for project: UUID, limit: Int) async throws -> [BoardEvent] {
         try await storage.read { db in

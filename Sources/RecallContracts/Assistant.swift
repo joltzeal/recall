@@ -143,6 +143,7 @@ public struct BotRun: Identifiable, Codable, Equatable, Sendable {
     package var localFolder: URL?
     package var folderIdentity: String?
     package var mode: BotMode?
+    package var modelID: String?
     package var shareNames: Bool?
     package var shareText: Bool?
     package var hasToolAnswer: Bool?

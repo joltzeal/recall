@@ -1,18 +1,57 @@
 import Foundation
 import SwiftUI
 import RecallContracts
+import Textual
 
-/// The editor and preview share a single Foundation Markdown parse.
+// Select Textual's existential overload for both local and remote attachments.
+private let eraseAttachment: @Sendable (any Textual.Attachment) -> AnyAttachment = AnyAttachment.init
+
+/// Share source positions with the editor while Textual lays out the preview.
 struct NoteMarkdown: Sendable {
+    let id = UUID()
     let source: String
     let content: AttributedString
-    let paragraphs: [Paragraph]
+    let preview: AttributedString
+    let tasks: [URL: TaskMarker]
+
+    struct TaskMarker: Sendable {
+        let range: NSRange
+        let done: Bool
+    }
 
     init(_ source: String) {
         self.source = source
         let options = AttributedString.MarkdownParsingOptions(appliesSourcePositionAttributes: true)
-        content = (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
-        paragraphs = Self.group(content)
+        let parsed = (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
+        content = parsed
+        var preview = parsed
+        var tasks = [URL: TaskMarker]()
+        for (url, range) in parsed.runs[\.imageURL] {
+            if let url, NoteFile.key(for: url) != nil {
+                preview[range].link = url
+            }
+        }
+        // Only source-backed list markers can toggle a task. Code and escaped brackets stay literal.
+        for (intent, range) in parsed.runs[\.presentationIntent] {
+            guard intent?.components.contains(where: {
+                if case .listItem = $0.kind { return true }
+                return false
+            }) == true, let position = parsed[range].runs.first?.markdownSourcePosition,
+                  let indices = Range(position, in: source) else { continue }
+            let prefix = source[indices.lowerBound...].prefix(4).lowercased()
+            guard prefix == "[ ] " || prefix == "[x] ",
+                  String(parsed[range].characters.prefix(4)).lowercased() == prefix,
+                  let url = URL(string: "recall-task:" + UUID().uuidString) else { continue }
+            let done = prefix == "[x] "
+            let marker = NSRange(location: NSRange(indices, in: source).location + 1, length: 1)
+            tasks[url] = TaskMarker(range: marker, done: done)
+            let end = parsed.characters.index(range.lowerBound, offsetBy: 3)
+            preview[range.lowerBound..<end].textual.attachment = eraseAttachment(NoteTaskMark(done: done))
+            preview[range.lowerBound..<end].link = url
+            if done { preview[end..<range.upperBound].strikethroughStyle = .single }
+        }
+        self.preview = preview
+        self.tasks = tasks
     }
 
     static func excerpt(_ source: String) -> String {
@@ -21,56 +60,53 @@ struct NoteMarkdown: Sendable {
         let text = String(parsed.characters).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? sample : text
     }
+}
 
-    struct Paragraph: Identifiable, Sendable {
-        let id: Int
-        let intent: PresentationIntent?
-        let text: AttributedString
-        var cells = [[AttributedString]]()
-        var image: URL?
+extension NoteMarkdown: MarkupParser {
+    func attributedString(for input: String) throws -> AttributedString {
+        preview
     }
+}
 
-    // Use parser positions to distinguish repeated tasks from escaped text or code examples.
-    func taskMarker(in paragraph: Paragraph) -> NSRange? {
-        guard paragraph.intent?.components.contains(where: {
-            if case .listItem = $0.kind { return true }
-            return false
-        }) == true, let position = paragraph.text.runs.first?.markdownSourcePosition,
-              let range = Range(position, in: source) else { return nil }
-        let prefix = source[range.lowerBound...].prefix(4).lowercased()
-        guard prefix == "[ ] " || prefix == "[x] " else { return nil }
-        return NSRange(location: NSRange(range, in: source).location + 1, length: 1)
+private struct NoteTaskMark: Textual.Attachment {
+    let done: Bool
+    var description: String { done ? "[x]" : "[ ]" }
+    var body: some View { RecallTaskMark(done: done) }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, in environment: TextEnvironmentValues) -> CGSize {
+        CGSize(width: ControlMetrics.checkSize, height: ControlMetrics.checkSize)
     }
+}
 
-    private static func group(_ content: AttributedString) -> [Paragraph] {
-        var result = [Paragraph]()
-        var tableID: Int?
-        var rowID: Int?
-        for (intent, range) in content.runs[\.presentationIntent] {
-            let text = AttributedString(content[range])
-            let components = intent?.components ?? []
-            if let table = components.last, case .table = table.kind, components.count >= 3 {
-                if tableID != table.identity {
-                    result.append(Paragraph(id: result.count, intent: intent, text: text))
-                    tableID = table.identity
-                    rowID = nil
-                }
-                let index = result.count - 1
-                if rowID != components[1].identity {
-                    result[index].cells.append([])
-                    rowID = components[1].identity
-                }
-                let row = result[index].cells.count - 1
-                result[index].cells[row].append(text)
-            } else {
-                for (url, span) in text.runs[\.imageURL] {
-                    let image = url?.scheme == NoteFile.scheme ? url : nil
-                    result.append(Paragraph(id: result.count, intent: intent,
-                                            text: AttributedString(text[span]), image: image))
-                }
-            }
+private struct NoteImageLoader: AttachmentLoader {
+    let files: NoteFiles
+
+    func attachment(for url: URL, text: String, environment: ColorEnvironmentValues) async throws -> AnyAttachment {
+        if let key = NoteFile.key(for: url) {
+            let file = try await files.load(key)
+            guard let bitmap = NSBitmapImageRep(data: file.data)?.cgImage else { throw URLError(.cannotDecodeContentData) }
+            return eraseAttachment(NoteImageAttachment(bitmap: bitmap, description: text))
         }
-        return result
+        guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { throw URLError(.unsupportedURL) }
+        let remote: any AttachmentLoader = .image()
+        return eraseAttachment(try await remote.attachment(for: url, text: text, environment: environment))
+    }
+}
+
+private struct NoteImageAttachment: Textual.Attachment {
+    let bitmap: CGImage
+    let description: String
+
+    var body: some View {
+        Image(bitmap, scale: 1, label: Text(verbatim: description)).resizable().scaledToFit()
+            .clipShape(RoundedRectangle(cornerRadius: ControlMetrics.rowRadius))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, in environment: TextEnvironmentValues) -> CGSize {
+        let width = CGFloat(bitmap.width)
+        let height = CGFloat(bitmap.height)
+        let scale = min(1, (proposal.width ?? width) / width, ControlMetrics.noteImageHeight / height)
+        return CGSize(width: width * scale, height: height * scale)
     }
 }
 
@@ -78,84 +114,23 @@ struct NoteMarkdownPreview: View {
     let document: NoteMarkdown
     let files: NoteFiles
     var setTask: ((NSRange, Bool) -> Void)?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(document.paragraphs) { paragraph in
-                block(paragraph).frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .font(ContentFont.reading).lineSpacing(5).foregroundStyle(Palette.ink)
-        .textSelection(.enabled).tint(Palette.focus)
-    }
-
-    @ViewBuilder private func block(_ paragraph: NoteMarkdown.Paragraph) -> some View {
-        let components = paragraph.intent?.components ?? []
-        let text = paragraph.text
-        if let url = paragraph.image, let key = NoteFile.key(for: url) {
-            NoteInlineImage(files: files, key: key, url: url, label: String(text.characters))
-        } else if !paragraph.cells.isEmpty {
-            table(paragraph.cells)
-        } else if case .header(let level) = components.first?.kind {
-            Text(text).font(Font(ContentFont.editorHeading(level)))
-                .padding(.top, paragraph.id == 0 ? 0 : 10).padding(.bottom, 2)
-        } else if case .codeBlock(let language) = components.first?.kind {
-            VStack(alignment: .leading, spacing: 8) {
-                if let language, !language.isEmpty {
-                    Text(language).font(ContentFont.caption).foregroundStyle(Palette.muted)
+        StructuredText(document.source, parser: document)
+            .textual.imageAttachmentLoader(NoteImageLoader(files: files))
+            .textual.textSelection(.enabled)
+            .font(ContentFont.reading).foregroundStyle(Palette.ink).tint(Palette.focus)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.openURL, OpenURLAction { url in
+                if let marker = document.tasks[url] {
+                    setTask?(marker.range, !marker.done)
+                    return .handled
                 }
-                ScrollView(.horizontal) {
-                    Text(verbatim: String(text.characters).trimmingCharacters(in: .newlines))
-                        .font(ContentFont.code).fixedSize()
-                }
-            }.padding(13).background(Palette.canvas, in: RoundedRectangle(cornerRadius: 8))
-        } else if components.first?.kind == .thematicBreak {
-            Palette.divider.frame(height: 1)
-        } else if let item = components.first(where: { if case .listItem = $0.kind { true } else { false } }),
-                  case .listItem(let number) = item.kind {
-            let lists = components.filter { $0.kind == .orderedList || $0.kind == .unorderedList }
-            let prefix = String(text.characters.prefix(4)).lowercased()
-            let task = prefix == "[ ] " || prefix == "[x] "
-            let done = prefix == "[x] "
-            HStack(alignment: .firstTextBaseline, spacing: 9) {
-                if task {
-                    if let setTask, let marker = document.taskMarker(in: paragraph) {
-                        RecallCheckbox(String(text.characters.dropFirst(4)), isOn: Binding(
-                            get: { done }, set: { setTask(marker, $0) }
-                        ), showsLabel: false)
-                    } else {
-                        RecallTaskMark(done: done)
-                    }
-                    Text(AttributedString(text[text.characters.dropFirst(4).startIndex...]))
-                        .strikethrough(done).foregroundStyle(done ? Palette.muted : Palette.ink)
-                } else {
-                    Text(lists.first?.kind == .orderedList ? "\(number)." : "•").fixedSize()
-                    Text(text)
-                }
-            }.padding(.leading, CGFloat(max(0, lists.count - 1)) * 16)
-        } else if components.contains(where: { $0.kind == .blockQuote }) {
-            Text(text).foregroundStyle(Palette.secondary)
-                .padding(.leading, 13).padding(.vertical, 4)
-                .overlay(alignment: .leading) { Capsule().fill(Palette.divider).frame(width: 3) }
-        } else {
-            Text(text)
-        }
-    }
-
-    private func table(_ rows: [[AttributedString]]) -> some View {
-        ScrollView(.horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
-                ForEach(rows.indices, id: \.self) { row in
-                    GridRow {
-                        ForEach(rows[row].indices, id: \.self) { column in
-                            Text(rows[row][column]).fontWeight(row == 0 ? .semibold : .regular)
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }.background(row == 0 ? Palette.input : .clear)
-                }
-            }.background(Palette.section).clipShape(RoundedRectangle(cornerRadius: 7))
-        }
+                openURL(url)
+                return .handled
+            })
+            .id(document.id)
     }
 }
 

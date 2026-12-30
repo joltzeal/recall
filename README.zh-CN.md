@@ -37,7 +37,7 @@ Recall 是一款本地优先的 macOS 原生个人工作台，帮你接着上次
 
 ## 安装
 
-Recall 需要 macOS 14 或更高版本。使用 Apple 芯片的 Mac 可从 [GitHub Releases](https://github.com/joltzeal/recall/releases) 下载磁盘映像及配套的 `.sha256` 文件。暂无发行版时，可[从源码构建](#从源码构建)。
+Recall 需要 macOS 15 或更高版本。使用 Apple 芯片的 Mac 可从 [GitHub Releases](https://github.com/joltzeal/recall/releases) 下载磁盘映像及配套的 `.sha256` 文件。暂无发行版时，可[从源码构建](#从源码构建)。
 
 在下载目录运行以下命令校验安装包。
 

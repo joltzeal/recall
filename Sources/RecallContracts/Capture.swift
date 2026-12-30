@@ -123,15 +123,42 @@ public struct SourceMaterial: Sendable {
     }
 }
 
+/// A read-only snapshot. Children are opened lazily by the provider that issued them.
+public struct ContentResource: Sendable {
+    public struct Child: Sendable {
+        public let name: String
+        public let open: @Sendable () async throws -> ContentResource
+
+        public init(_ name: String, open: @escaping @Sendable () async throws -> ContentResource) {
+            self.name = name
+            self.open = open
+        }
+    }
+
+    public let text: String
+    public let children: [Child]
+
+    public init(text: String, children: [Child] = []) {
+        self.text = text
+        self.children = children
+    }
+}
+
 public protocol ContentProvider: Sendable {
     var name: String { get }
     var allowsWebFallback: Bool { get }
     func supports(_ url: URL) -> Bool
     func read(_ url: URL) async throws -> SourceMaterial
+    func resource(at url: URL) async throws -> ContentResource
 }
 
 public extension ContentProvider {
     var allowsWebFallback: Bool { true }
+
+    func resource(at url: URL) async throws -> ContentResource {
+        let page = try await read(url)
+        return ContentResource(text: [page.title, page.description, page.text].filter { !$0.isEmpty }.joined(separator: "\n"))
+    }
 }
 
 /// Supplies public code only for the duration of an analysis request.

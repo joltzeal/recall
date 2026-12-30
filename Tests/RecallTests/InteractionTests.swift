@@ -32,11 +32,17 @@ import RecallComposition
     _ = NSApplication.shared
     let notices = WebNotices()
     let windows = Set(NSApp.windows.map(ObjectIdentifier.init))
+    notices.message("后台提示")
+    notices.setVisible(true)
+    #expect(notices.current == nil)
     notices.message("已收藏")
     let first = try #require(notices.current)
     notices.message("已收藏")
     let second = try #require(notices.current)
     #expect(first.id != second.id)
+    notices.setVisible(false)
+    notices.setVisible(true)
+    #expect(notices.current == nil)
     #expect(Set(NSApp.windows.map(ObjectIdentifier.init)) == windows)
 }
 
@@ -337,6 +343,128 @@ import RecallComposition
         document.scrollToEndOfDocument(nil)
         #expect(scroll.documentVisibleRect.minY > 0)
     }
+}
+
+@Test(arguments: [760, 1440], [false, true])
+@MainActor func assistantScrollbarStaysOutsideTheMessageColumn(_ width: Int, jump: Bool) async throws {
+    _ = NSApplication.shared
+    let workspace = try Composition.assemble([], file: nil, embedding: nil)
+    let desk = AssistantDesk(workspace: workspace, service: try #require(workspace.assistant))
+    desk.history = (0..<8).map { index in
+        var run = BotRun(job: desk.selected, text: "清理系统盘垃圾 \(index)")
+        run.status = .question
+        run.result = """
+            **统计结果**
+
+            | 类别 | 项目 | 文件 | 来源 | 位置 | 内容 |
+            | --- | --- | --- | --- | --- | --- |
+            | 缓存 | \(String(repeating: "项目", count: 30)) | 图片 | 笔记 | \(String(repeating: "目录", count: 30)) | \(String(repeating: "文件", count: 30)) |
+
+            ```text
+            \(String(repeating: "日志", count: 80))
+            ```
+            """
+        return run
+    }
+    if jump { desk.focusRun = desk.history[4].id }
+    let metrics = Metrics(size: CGSize(width: width, height: 540))
+    let size = CGSize(width: metrics.mainWidth, height: metrics.size.height)
+    let root = AssistantView(desk: desk, metrics: metrics, open: { _ in }, refresh: {})
+        .frame(width: size.width, height: size.height).recallAppearance()
+    let host = NSHostingView(rootView: root)
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.contentView = host
+    defer { window.contentView = nil }
+    try await settleScrolling(in: host)
+    let scroll = try #require(descendants(host, of: NSScrollView.self).first { $0.hasVerticalScroller })
+    let bar = try #require(scroll.verticalScroller)
+    let track = bar.convert(bar.bounds, to: host)
+    #expect(abs(scroll.convert(scroll.bounds, to: host).maxX - size.width) < 1)
+    let deadline = ContinuousClock.now + .seconds(3)
+    while !descendants(scroll, of: NSTextView.self).contains(where: { $0.string.contains("统计结果") }),
+          ContinuousClock.now < deadline {
+        try await settleScrolling(in: host)
+    }
+    let paragraph = try #require(descendants(scroll, of: NSTextView.self).first { $0.string.contains("统计结果") })
+    let body = paragraph.convert(paragraph.bounds, to: host)
+    #expect(abs(body.minX - metrics.conversationInset) < 1)
+    let columnRight = size.width - metrics.conversationInset
+    #expect(columnRight - body.minX <= AssistantTheme.conversationWidth + 1)
+    #expect(body.maxX <= columnRight + 1 && columnRight <= track.minX)
+    let horizontal = descendants(scroll, of: NSScrollView.self).filter { $0.hasHorizontalScroller }
+    try #require(!horizontal.isEmpty)
+    for block in horizontal {
+        let frame = block.convert(block.bounds, to: host)
+        #expect(abs(frame.midX - size.width / 2) < 1)
+        #expect(frame.minX >= body.minX - 1 && frame.maxX <= columnRight + 1)
+    }
+}
+
+@Test @MainActor func assistantStreamingMarkdownRendersOnlyTheLatestSnapshot() async throws {
+    _ = NSApplication.shared
+    let size = CGSize(width: 540, height: 300)
+    func reply(_ text: String, streaming: Bool) -> some View {
+        RecallAIResponse(text: text, streaming: streaming)
+            .frame(width: size.width, height: size.height).recallAppearance()
+    }
+    let host = NSHostingView(rootView: reply("**正在生", streaming: true))
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.contentView = host
+    defer { window.contentView = nil }
+
+    func waitForText(_ text: String) async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        repeat {
+            try await settleScrolling(in: host)
+            if descendants(host, of: NSTextView.self).contains(where: { $0.string == text }) { return }
+        } while ContinuousClock.now < deadline
+        Issue.record("Expected the rendered Markdown paragraph to update")
+    }
+    try await waitForText("正在生")
+    host.rootView = reply(String(repeating: "中间内容\n\n", count: 200), streaming: true)
+    host.layoutSubtreeIfNeeded()
+    host.rootView = reply("**最终结果**", streaming: false)
+    try await waitForText("最终结果")
+    try await settleScrolling(in: host)
+    #expect(descendants(host, of: NSTextView.self).map(\.string) == ["最终结果"])
+}
+
+@Test @MainActor func markdownRemoteImagesLoadInNotesAndAssistant() async throws {
+    _ = NSApplication.shared
+    // Both renderers own their URLSession. Seed the HTTP cache before creating either view.
+    let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 120, pixelsHigh: 120,
+                                              bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                              colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    let data = try #require(bitmap.representation(using: .png, properties: [:]))
+    let url = try #require(URL(string: "https://markdown-image.invalid/\(UUID()).png"))
+    let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                               headerFields: ["Content-Type": "image/png", "Cache-Control": "max-age=600"]))
+    let request = URLRequest(url: url)
+    URLCache.shared.storeCachedResponse(CachedURLResponse(response: response, data: data, storagePolicy: .allowedInMemoryOnly),
+                                        for: request)
+    defer { URLCache.shared.removeCachedResponse(for: request) }
+    let files = NoteFiles(record: RecordID("notes"), archive: nil)
+    let source = "![插图](\(url.absoluteString))"
+    let size = CGSize(width: 300, height: 640)
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    defer { window.contentView = nil }
+
+    func check(_ view: some View, expectedHeight: CGFloat) async throws {
+        let host = NSHostingView(rootView: view.frame(width: size.width).fixedSize(horizontal: false, vertical: true)
+            .recallAppearance())
+        window.contentView = host
+        let deadline = ContinuousClock.now + .seconds(3)
+        repeat {
+            try await settleScrolling(in: host)
+            if abs(host.fittingSize.height - expectedHeight) < 15 { return }
+        } while ContinuousClock.now < deadline
+        Issue.record("Rendered image height \(host.fittingSize.height), expected \(expectedHeight)")
+    }
+    try await check(NoteMarkdownPreview(document: NoteMarkdown(source), files: files), expectedHeight: 120)
+    try await check(RecallAIResponse(text: source), expectedHeight: size.width)
 }
 
 @Test @MainActor func dashboardScrollbarClearsTheResizeHandle() async throws {
@@ -1184,7 +1312,9 @@ private struct CaptureStub: ImageRecognition {
     _ = NSApplication.shared
     let source = "中文📷\r\n\r\n- [ ] 重复\r\n- [ ] 重复\r\n- \\[ ] 文字\r\n\r\n~~~\r\n- [x] 代码\r\n~~~"
     let document = NoteMarkdown(source)
-    let markers = document.paragraphs.compactMap { document.taskMarker(in: $0) }
+    let markers = document.preview.runs.compactMap { run in
+        run.link.flatMap { document.tasks[$0]?.range }
+    }
     try #require(markers.count == 2)
     let editor = NoteSourceView(frame: .zero)
     let coordinator = NoteTextEditor.Coordinator()
@@ -1210,7 +1340,7 @@ private struct CaptureStub: ImageRecognition {
     for text in ["明早九点开会", "# 访谈", "提醒**带上书**。", "- [ ] 回访", "> 引用", "甲 | 乙\n--- | ---\n1 | 2"] {
         let document = NoteMarkdown(text)
         #expect(document.source == text)
-        #expect(!document.paragraphs.isEmpty)
+        #expect(!document.preview.characters.isEmpty)
     }
 }
 
@@ -1351,7 +1481,8 @@ private struct CaptureStub: ImageRecognition {
     #expect(body.hasPrefix("记录 📚 ![") && body.hasSuffix(")。"))
     #expect(!body.contains(folder.path) && !body.contains("文件原件"))
     let parsed = NoteMarkdown(body)
-    let pictureKey = try #require(parsed.paragraphs.compactMap(\.image).first.flatMap(NoteFile.key))
+    let pictureKey = try #require(parsed.content.runs.compactMap(\.imageURL).first.flatMap(NoteFile.key))
+    #expect(parsed.preview.runs.contains { $0.imageURL != nil && $0.link == $0.imageURL })
     let documentKey = try #require(parsed.content.runs.compactMap(\.link).first.flatMap(NoteFile.key))
     editor.undoManager?.undo()
     #expect(session.draft.values["body"] == "记录 📚 选区。")

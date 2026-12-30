@@ -11,6 +11,8 @@ final class Session {
     deinit { siteMonitor?.cancel() }
 
     private var sites: (any SiteServing)?
+    private(set) var conversations: ConversationCenter?
+    @ObservationIgnored private var island: IslandController?
 
     func activatePlugins(_ enabled: Set<HostPlugin>) -> (VaultDesk?, (any SiteServing)?) {
         if enabled.contains(.sites) {
@@ -201,6 +203,21 @@ final class Session {
     private(set) var shortcuts = UserDefaults.standard.string(forKey: ShortcutMap.preference)
         .flatMap(ShortcutMap.init(rawValue:)) ?? ShortcutMap(legacy: .standard)
 
+    var captureActions: [ConversationCenter.QuickAction] {
+        func item(_ key: GlobalShortcut, _ available: Bool, _ title: String, _ symbol: String) -> ConversationCenter.QuickAction {
+            let hint = available ? shortcuts[key.command].hint : nil
+            return (key.command, MenuBarPanel.Item(title, symbol, hint: hint) { key.action() })
+        }
+        return [
+            item(quick, quickAvailable, L10n.text("随手记"), "Feather"),
+            item(shortcut, shortcutAvailable, L10n.text("快速记录"), "SquarePen"),
+            item(screenshotShortcut, screenshotAvailable, L10n.text("截取屏幕区域…"), "viewfinder"),
+            item(temporaryNoteShortcut, temporaryNoteAvailable, L10n.text("临时笔记"), "note.text"),
+            item(browserShortcut, browserAvailable, L10n.text("收藏当前网页"), "Bookmark"),
+            item(clipShortcut, clipAvailable, L10n.text("收集选文或剪贴板"), "doc.on.clipboard")
+        ]
+    }
+
     var unavailableShortcuts: Set<ShortcutAction> {
         var states: [ShortcutAction: Bool] = [
             .workspace: workspaceShortcutAvailable, .capture: shortcutAvailable, .quick: quickAvailable,
@@ -375,6 +392,17 @@ final class Session {
         Task { [self] in
             await load(using: start)
             guard let workspace else { return }
+            if let center = ConversationCenter(workspace: workspace, open: ConversationOpener.open) {
+                conversations = center
+                center.quickActions = captureActions
+                center.icon = { source in
+                    ConversationOpener.application(source).map { NSWorkspace.shared.icon(forFile: $0.path) }
+                }
+                island = IslandController(center: center)
+                center.showWorkspace = { [weak self] in self?.openWorkspace?() }
+                center.didSave = { [weak self] in self?.externalChange += 1 }
+                center.start()
+            }
             webNotices.start(workspace: workspace) { [weak self] id in
                 self?.requestedWebItem = id
                 self?.openWorkspace?()
