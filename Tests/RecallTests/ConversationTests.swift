@@ -315,6 +315,73 @@ struct ConversationTests {
         #expect(try load().islandButtons.isEmpty)
     }
 
+    @Test @MainActor func islandFooterStaysUnderPointerAfterLeavingLastSession() async throws {
+        _ = NSApplication.shared
+        let suite = "RecallTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let rows = ["整理资料", "修复布局"].map {
+            AgentConversation(app: .dsh, key: UUID(), title: $0, directory: nil,
+                              phase: .running, turn: "1", updated: .now)
+        }
+        var workspace = try Composition.assemble(Composition.builtins, file: nil)
+        workspace.conversations = IslandReader(items: rows)
+        let center = try #require(ConversationCenter(workspace: workspace, defaults: defaults) { _ in })
+        center.preferences.enabled = true
+        defer { center.preferences.enabled = false }
+        center.receive(rows, now: .now)
+        center.expand()
+        let island = ConversationIsland(center: center, notch: CGSize(width: 180, height: 32),
+                                        available: CGSize(width: 1280, height: 760))
+        let size = island.panelSize
+        var height: CGFloat = 0
+        let root = island.fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .transaction { $0.disablesAnimations = true }
+        let host = NSHostingView(rootView: root)
+        let window = FloatingPanel(title: "", size: size)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let initial = height
+        try #require(initial > IslandTheme.row * 2)
+        let first = island.sessionHover(try #require(center.active.first).id)
+        let last = island.sessionHover(try #require(center.active.last).id)
+        first.wrappedValue = true
+        host.layoutSubtreeIfNeeded()
+        first.wrappedValue = false
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: IslandTheme.actionIn + .milliseconds(50))
+        host.layoutSubtreeIfNeeded()
+        #expect(height == initial)
+
+        last.wrappedValue = true
+        host.layoutSubtreeIfNeeded()
+        for _ in 0..<40 where height == initial {
+            try await Task.sleep(for: .milliseconds(10))
+            host.layoutSubtreeIfNeeded()
+        }
+        try #require(height == initial + IslandTheme.actions)
+        // Move from the last row to the footer and pause past both previous dismissal delays.
+        last.wrappedValue = false
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(400))
+        host.layoutSubtreeIfNeeded()
+        #expect(height == initial + IslandTheme.actions)
+        first.wrappedValue = true
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: IslandTheme.actionIn + .milliseconds(50))
+        host.layoutSubtreeIfNeeded()
+        #expect(height == initial + IslandTheme.actions)
+        center.collapse()
+        host.layoutSubtreeIfNeeded()
+        #expect(!first.wrappedValue)
+        center.expand()
+        host.layoutSubtreeIfNeeded()
+        #expect(height == initial)
+    }
+
     @Test @MainActor func hoverRespectsPinAndSetting() async throws {
         let suite = "RecallTests." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

@@ -8,7 +8,6 @@ package struct ConversationIsland: View {
     let notch: CGSize
     let available: CGSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hoveredID: String?
     @State private var actionID: String?
 
     package init(center: ConversationCenter, notch: CGSize, available: CGSize) {
@@ -164,16 +163,17 @@ package struct ConversationIsland: View {
                         if let id { proxy.scrollTo(id) }
                     }
                     .onChange(of: rows.map(\.id)) { _, ids in
-                        if let hoveredID, !ids.contains(hoveredID) { self.hoveredID = nil }
+                        if let id = center.hoveredSessionID, !ids.contains(id) { center.hoveredSessionID = nil }
                         if let actionID, !ids.contains(actionID) { self.actionID = nil }
                     }
                 }
                 .frame(height: min(height, listHeight))
-                .task(id: hoveredID) { [hoveredID] in
-                    guard hoveredID != actionID else { return }
-                    do { try await Task.sleep(for: hoveredID == nil ? IslandTheme.actionOut : IslandTheme.actionIn) }
+                .task(id: center.hoveredSessionID) { [id = center.hoveredSessionID] in
+                    // Keep the last row open across the gap and footer so the buttons stay under the pointer.
+                    guard let id, id != actionID else { return }
+                    do { try await Task.sleep(for: IslandTheme.actionIn) }
                     catch { return }
-                    if center.expanded && !Task.isCancelled { actionID = hoveredID }
+                    if center.expanded && center.hoveredSessionID == id && !Task.isCancelled { actionID = id }
                 }
                 .onDisappear { clearHover() }
             }
@@ -196,7 +196,7 @@ package struct ConversationIsland: View {
     }
 
     private func clearHover() {
-        hoveredID = nil
+        center.hoveredSessionID = nil
         actionID = nil
     }
 
@@ -217,11 +217,15 @@ package struct ConversationIsland: View {
             }
         }
         .contentShape(Rectangle())
-        .recallHover(Binding(get: { hoveredID == item.id }, set: { inside in
-            if inside { hoveredID = item.id }
-            else if hoveredID == item.id { hoveredID = nil }
-        }), enabled: center.expanded)
+        .recallHover(sessionHover(item.id), enabled: center.expanded)
         .id(item.id)
+    }
+
+    func sessionHover(_ id: String) -> Binding<Bool> {
+        Binding(get: { center.hoveredSessionID == id }, set: { inside in
+            if inside { center.hoveredSessionID = id }
+            else if center.hoveredSessionID == id { center.hoveredSessionID = nil }
+        })
     }
 }
 

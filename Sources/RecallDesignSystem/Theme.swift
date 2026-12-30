@@ -258,7 +258,6 @@ enum IslandTheme {
     static let hoverIn = Duration.milliseconds(110)
     static let hoverOut = Duration.milliseconds(190)
     static let actionIn = Duration.milliseconds(85)
-    static let actionOut = Duration.milliseconds(120)
     static let actionMotion = Animation.smooth(duration: 0.22)
     @MainActor static let actionReveal = AnyTransition.opacity.combined(with: .offset(y: -5))
     static let previewOut = Duration.milliseconds(600)

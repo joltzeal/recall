@@ -68,6 +68,7 @@ package final class ConversationCenter {
     var followingUp: Bool { flash.contains { receipts[$0]?.reminded == true } }
     private(set) var pinned = false
     private(set) var expanded = false
+    var hoveredSessionID: String?
     var destination: Destination?
     var style: Style { Style(rawValue: preferences.style) ?? .pixel }
     package var showWorkspace: (() -> Void)?
