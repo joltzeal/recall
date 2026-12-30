@@ -69,6 +69,8 @@ public struct WorkspaceRecord: Identifiable, Sendable, Equatable {
 public struct Draft: Identifiable, Sendable {
     public let id: RecordID
     package let originalAddress: String?
+    package var originalFolder: String?
+    package var folderRename: (from: String, to: String)?
     // Transient provenance for insights generated or restored in the same save.
     package var noteInsightBody: String?
     // Queued by the workspace, committed with the bookmark that authorized it.
@@ -108,6 +110,7 @@ public struct Draft: Identifiable, Sendable {
     public init(editing record: WorkspaceRecord) {
         id = record.id
         originalAddress = record.values["url"]
+        originalFolder = record.values["collectionFolder"]
         expectedRevision = record.revision
         values = record.values
     }

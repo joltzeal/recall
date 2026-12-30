@@ -417,6 +417,7 @@ final class Workbench {
     var mediaStatus = CollectionProcessing.Status()
     var folderStatus = CollectionIntelligence.Status()
     var smartFolders = [SmartFolder]()
+    var filingState = FilingState()
     var activeSmartFolder: SmartFolder? { smartFolders.first { $0.id == route.smartFolderID } }
 
     func observeIntelligence() async {
@@ -811,6 +812,7 @@ final class Workbench {
                 ? try await workspace.noteFolders() : []
             let collectionLibrary = key.record == nil && workspace[source]?.layout == .bookmarks
             let groups = collectionLibrary ? try await workspace.intelligence.folders() : []
+            let filing = collectionLibrary ? try await workspace.intelligence.filingState() : FilingState()
             var related = [WorkspaceRecord]()
             let initialPin = initial && sheet == nil && source == board?.id
                 ? result.first { $0.id.feature == workspace.feature(.projects)?.id && $0.pinned }?.id : nil
@@ -862,6 +864,7 @@ final class Workbench {
             noteFolders = folders
             if collectionLibrary {
                 smartFolders = groups
+                filingState = filing
                 if route.smartFolderID != nil && activeSmartFolder == nil { route.smartFolderID = nil }
             }
             agents = entries

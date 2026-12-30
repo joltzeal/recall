@@ -100,13 +100,27 @@ struct CollectionFilterBar: View {
                 }
             }
             Divider().frame(height: 14)
-            IconButton("folder.badge.gearshape", model.activeSmartFolder.map { L10n.text("智能文件夹 · ") + $0.name } ?? L10n.text("智能文件夹"),
-                       selected: model.activeSmartFolder != nil) {
-                showingFolders = true
+            if !model.smartFolders.isEmpty {
+                IconButton("folder.badge.gearshape", L10n.text("智能文件夹"), selected: model.activeSmartFolder != nil) {
+                    showingFolders = true
+                }
+                .recallDropdown(isPresented: $showingFolders) {
+                    SmartFolders(model: model) { showingFolders = false }
+                }
             }
-            .recallDropdown(isPresented: $showingFolders) {
-                SmartFolders(model: model) { showingFolders = false }
+            RecallButton { model.collectionPanel = .filing(.preview) } label: {
+                if let progress = model.folderStatus.progress {
+                    RecallLoading(progress.label)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        RecallLabel(L10n.text("智能整理"), symbol: "sparkles", size: 13).fixedSize()
+                        Glyph.mark("sparkles", 14)
+                    }
+                }
             }
+            .buttonStyle(FlatButton(.compact, selected: model.folderStatus.suggestions > 0))
+            .accessibilityLabel(L10n.text("智能整理"))
+            .recallHelp(L10n.text("智能整理"))
         }
         .font(ContentFont.caption)
         .foregroundStyle(Palette.secondary)
@@ -221,7 +235,6 @@ private struct SmartFolders: View {
 
     var body: some View {
         let folders = model.smartFolders
-        let policy = model.workspace.collectionAI.settings
         let status = model.folderStatus
         RecallPopover(symbol: "folder.badge.gearshape", title: L10n.text("智能文件夹")) {
             if status.running { RecallLoading(L10n.text("正在分析收藏")) }
@@ -266,25 +279,10 @@ private struct SmartFolders: View {
                         .buttonStyle(FlatButton(.compact)).disabled(status.running)
                 }
             }
-            if policy.smartFolders && (policy.webEnabled || policy.analyzeFiles),
-               model.workspace.decision is any FolderDecisionServing {
-                let count = model.rows.count { $0.folderSummary(policy) != nil }
-                if count > 1 {
-                    RecallButton(L10n.text("整理已有摘要（%@）", "\(count)")) {
-                        Task { await model.workspace.intelligence.organizeHistory() }
-                    }
-                    .buttonStyle(FlatButton(.compact)).disabled(status.running)
-                    .recallHelp(L10n.text("将已授权的摘要分批交给决策模型判断相关性"))
-                } else if !status.running {
-                    Text(L10n.text("已有 %@ 条授权摘要，至少需要 2 条。", "\(count)"))
-                        .font(ContentFont.caption).foregroundStyle(Palette.muted)
-                }
-            } else {
-                RecallButton(L10n.text("设置收藏 AI…")) {
-                    dismiss()
-                    model.sheet = .preferences(.module(.bookmarks), anchor: .collectionAI)
-                }.buttonStyle(FlatButton(.compact))
-            }
+            RecallButton(L10n.text("智能整理")) {
+                dismiss()
+                model.collectionPanel = .filing(.preview)
+            }.buttonStyle(FlatButton(.compact))
         }
     }
 }

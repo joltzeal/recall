@@ -14,6 +14,11 @@ public final class CollectionAI: @unchecked Sendable {
         public var untaggedOnly = false
         public var includeMediaTitles = false
         private var groupSummaries: Bool?
+        private var organization: FilingOptions?
+        package var filing: FilingOptions {
+            get { organization ?? FilingOptions() }
+            set { organization = newValue }
+        }
         private var fileAccess: Bool?
         public var smartFolders: Bool {
             get { groupSummaries ?? true }

@@ -12,6 +12,7 @@ struct CollectionGroup: Identifiable {
     var cover: WorkspaceRecord { members[0] }
     var partial: Bool { members.count != total }
     var stacked: Bool { folder == nil && total > 1 }
+    var isImageAlbum: Bool { stacked && !partial && members.allSatisfy { $0.collectionKind == .image } }
     var stackID: String? { stacked ? cover.values["stackID"] : nil }
     var countLabel: String { partial ? L10n.text("命中 %@ / %@ 项", "\(members.count)", "\(total)") : L10n.text("共 %@ 项", "\(total)") }
     var title: String {
@@ -92,7 +93,8 @@ enum CollectionFolder {
         if let folder = target.folder { return folder }
         let parent = CollectionFilters.path(target.cover.value("collectionFolder"))
         let existing = children(in: parent, all: all)
-        let base = (parent.isEmpty ? "" : parent + "/") + L10n.text("新建文件夹")
+        let title = target.isImageAlbum ? target.title.replacingOccurrences(of: "/", with: "·") : L10n.text("新建文件夹")
+        let base = (parent.isEmpty ? "" : parent + "/") + title
         var path = base
         var suffix = 2
         while existing.contains(path) {
@@ -110,18 +112,24 @@ enum CollectionFolder {
         return CollectionChange.folder(path).drafts(rows)
     }
 
-    static func rename(_ group: CollectionGroup, to input: String, all: [WorkspaceRecord]) throws -> [Draft] {
+    static func newPath(parent: String, name input: String, all: [WorkspaceRecord]) throws -> String {
         let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let path = group.folder, !name.isEmpty, !name.contains("/") else {
+        guard !name.isEmpty, !name.contains("/") else {
             throw WorkspaceError.invalid(L10n.text("请输入不含斜杠的文件夹名称。"))
         }
-        let parent = parent(of: path)
         let next = parent.isEmpty ? name : parent + "/" + name
         guard !children(in: parent, all: all).contains(next) else {
             throw WorkspaceError.invalid(L10n.text("已存在同名文件夹。"))
         }
+        return next
+    }
+
+    static func rename(_ group: CollectionGroup, to input: String, all: [WorkspaceRecord]) throws -> [Draft] {
+        guard let path = group.folder else { throw WorkspaceError.unavailable }
+        let next = try newPath(parent: parent(of: path), name: input, all: all)
         return group.members.map { row in
             var draft = Draft(editing: row)
+            draft.folderRename = (path, next)
             let original = CollectionFilters.path(row.value("collectionFolder"))
             draft.values["collectionFolder"] = next + original.dropFirst(path.count)
             return draft
@@ -184,6 +192,7 @@ extension Workbench {
         collectionUndo = zip(drafts, saved).compactMap { pending, updated in
             guard let prior = before[updated.id] else { return nil }
             var undo = Draft(editing: updated)
+            if let rename = pending.folderRename { undo.folderRename = (rename.to, rename.from) }
             for key in Set(prior.values.keys).union(pending.values.keys) where prior.values[key] != pending.values[key] {
                 undo.values[key] = prior.values[key]
             }

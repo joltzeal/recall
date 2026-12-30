@@ -294,6 +294,7 @@ final class CollectionImporter {
         let folder = model.route.collectionFilters.folder
         let batch = CollectionBatch(count: count, autoStack: automatic, folder: folder)
         Task {
+            await model.workspace.intelligence.beginImport()
             var saved = 0
             var hashes = Set(model.rows.compactMap { $0.values["assetHash"] })
             var lastRefresh = ContinuousClock.now
@@ -322,6 +323,7 @@ final class CollectionImporter {
                     failure = (error as? WorkspaceError)?.errorDescription ?? L10n.text("无法导入，请检查文件是否可读。")
                 }
             }
+            await model.workspace.intelligence.finishImport()
             if saved > 0 { model.refresh() }
             imported += saved
             guard pending == 0 else { return }

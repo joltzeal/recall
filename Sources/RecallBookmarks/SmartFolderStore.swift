@@ -68,6 +68,7 @@ extension BookmarkRepository: SmartFolderStoring {
                     """, arguments: [folder, key.uuidString])
                 guard db.changesCount == 1 else { throw WorkspaceError.conflict }
             }
+            try Self.recordExclusions(members, topic: folder, db: db)
         }
     }
 

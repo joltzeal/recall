@@ -24,6 +24,27 @@ extension CollectionLayout {
     }
 }
 
+enum ShelfTarget: Hashable {
+    case path(String)
+    case album(String)
+    case draft
+    case parent
+}
+
+struct ShelfFrames: PreferenceKey {
+    static let defaultValue = [ShelfTarget: CGRect]()
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private extension CollectionGroup {
+    var shelfKey: ShelfTarget {
+        if let folder { return .path(folder) }
+        return .album(stackID ?? cover.id.key.uuidString)
+    }
+}
+
 struct CollectionGrid: View {
     static let pageSize = 24
 
@@ -38,6 +59,7 @@ struct CollectionGrid: View {
     let groups: [CollectionGroup]
     let layout: CollectionLayout
     let inset: CGFloat
+    var folderParent: String? = ""
     var cardSize: CollectionCardSize = .standard
     var sort: CollectionSort = .added
     @State private var limit: Int?
@@ -52,6 +74,13 @@ struct CollectionGrid: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var moving: LiftedCard?
     @State private var target: RecordID?
+    @State private var foldersExpanded = false
+    @State private var shelfBottom: CGFloat = 0
+    @State private var shelfFrames = ShelfFrames.Value()
+    @State private var shelfTarget: ShelfTarget?
+    @State private var draftMembers: [WorkspaceRecord]?
+    @State private var folderPhase = CollectionFolderDraft.Phase.idle
+    @State private var folderName = ""
     @State private var selected = Set<RecordID>()
     @State private var anchor: RecordID?
     @State private var box: CGRect?
@@ -62,25 +91,37 @@ struct CollectionGrid: View {
     var body: some View {
         let scope = Scope(filters: model.route.collectionFilters, query: model.route.collectionQuery,
                           smartFolder: model.route.smartFolderID, sort: sort)
+        let folders = groups.filter { isOnShelf($0) }
+        let cards = groups.filter { !isOnShelf($0) }
         let restore = limit == nil ? model.route.scroll.flatMap { id in
-            groups.firstIndex { $0.members.contains { $0.id == id } }
+            cards.firstIndex { $0.members.contains { $0.id == id } }
         } : nil
-        let count = min(groups.count, limit ?? Self.pageSize * (1 + (restore ?? 0) / Self.pageSize))
-        let hasMore = count < groups.count
-        let ids = groups.compactMap { $0.folder == nil ? $0.id : nil }
-        let chosen = selected.isEmpty ? [] : groups.filter { $0.folder == nil && selected.contains($0.id) }
+        let count = min(cards.count, limit ?? Self.pageSize * (1 + (restore ?? 0) / Self.pageSize))
+        let hasMore = count < cards.count
+        let ids = cards.map(\.id)
+        let chosen = selected.isEmpty ? [] : cards.filter { selected.contains($0.id) }
         let rows = chosen.flatMap(\.members)
         let stack = openStack.flatMap { id in groups.first { $0.stackID == id } }
         ZStack {
             GeometryReader { viewport in
                 ScrollViewReader { proxy in
                     ScrollView {
-                        columns(groups.prefix(count), chosen: rows, availableWidth: viewport.size.width - 2 * inset)
+                        let available = viewport.size.width - 2 * inset
+                        VStack(alignment: .leading, spacing: 0) {
+                            if folderParent != nil {
+                                shelf(folders, cardCount: cards.count, chosen: rows, available: available)
+                                    .onGeometryChange(for: CGFloat.self) { [library] proxy in
+                                        proxy.frame(in: .named(library)).maxY
+                                    } action: { shelfBottom = $0 }
+                            }
+                            columns(cards.prefix(count), chosen: rows, availableWidth: available)
+                        }
                             .padding(.horizontal, inset).padding(.vertical, 5).padding(.bottom, 20)
                             .coordinateSpace(name: library)
                             .onPreferenceChange(CollectionCardFrames.self) { cardFrames = $0 }
+                            .onPreferenceChange(ShelfFrames.self) { shelfFrames = $0 }
                             .overlay {
-                                CollectionMarquee(frames: cardFrames) { area, extending in
+                                CollectionMarquee(frames: cardFrames, top: folderParent == nil ? 0 : shelfBottom) { area, extending in
                                     updateSelection(area, extending: extending, frames: cardFrames, ids: ids)
                                 }
                             }
@@ -94,7 +135,7 @@ struct CollectionGrid: View {
                             }
                             .overlay(alignment: .topLeading) {
                                 if let moving {
-                                    liftedCard(moving)
+                                    liftedCard(moving, overFolder: shelfTarget != nil)
                                 }
                             }
                             .recallAnimation(Motion.press, value: moving?.group.id)
@@ -111,7 +152,7 @@ struct CollectionGrid: View {
                     .onAppear {
                         if let restore {
                             limit = count
-                            proxy.scrollTo(groups[restore].id, anchor: .center)
+                            proxy.scrollTo(cards[restore].id, anchor: .center)
                         }
                     }
                 }
@@ -164,6 +205,9 @@ struct CollectionGrid: View {
             library = UUID()
             moving = nil
             target = nil
+            shelfTarget = nil
+            foldersExpanded = false
+            clearDraft()
             clearSelection()
         }
     }
@@ -196,9 +240,7 @@ struct CollectionGrid: View {
             let column: Int
             if layout == .waterfall {
                 column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-                if group.folder != nil {
-                    heights[column] += group.coverHeight(size) + 60
-                } else if !group.stacked, group.cover.hasXCard {
+                if !group.stacked, group.cover.hasXCard {
                     heights[column] += group.cover.postCardHeight(size)
                 } else {
                     heights[column] += group.coverHeight(size)
@@ -217,14 +259,8 @@ struct CollectionGrid: View {
                     ForEach(columns[index]) { group in
                         card(group, size: size, chosen: chosen, tags: chosenTags)
                             .opacity(moving?.group.id == group.id ? 0.22 : 1)
-                            .modifier(CollectionFolderDrop(existing: group.folder != nil,
-                                targeted: group.id == target))
-                            .background {
-                                GeometryReader { proxy in
-                                    Color.clear.preference(key: CollectionCardFrames.self,
-                                                           value: [group.id: proxy.frame(in: .named(library))])
-                                }
-                            }
+                            .modifier(CollectionFolderDrop(targeted: group.id == target))
+                            .background(frameReader(group.id))
                             .id(group.id)
                     }
                 }.frame(width: size)
@@ -232,24 +268,152 @@ struct CollectionGrid: View {
         }
     }
 
-    @ViewBuilder private func card(_ group: CollectionGroup, size: CGFloat, chosen: [WorkspaceRecord],
-                                   tags: CollectionTagSelection?) -> some View {
+    private func isOnShelf(_ group: CollectionGroup) -> Bool {
+        group.folder != nil || (folderParent == "" && group.isImageAlbum)
+    }
+
+    private func shelfReader(_ key: ShelfTarget) -> some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: ShelfFrames.self, value: [key: proxy.frame(in: .named(library))])
+        }
+    }
+
+    private func frameReader(_ id: RecordID) -> some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: CollectionCardFrames.self, value: [id: proxy.frame(in: .named(library))])
+        }
+    }
+
+    private func card(_ group: CollectionGroup, size: CGFloat, chosen: [WorkspaceRecord],
+                      tags: CollectionTagSelection?) -> some View {
+        let active = selected.contains(group.id)
+        let selection = active ? tags : nil
+        return CollectionCard(model: model, group: group, width: size, layout: layout, selected: active,
+                              selection: selection ?? CollectionTagSelection(group.members),
+                              activate: { activate(group, flags: $0) },
+                              preview: { preview(group.members) }, browse: { openStack = group.stackID },
+                              drag: CollectionCardDrag(space: library) { origin, event in
+                                  track(event, origin: origin, source: group, chosen: chosen)
+                              })
+            .modifier(CollectionCommands(model: model, row: group.cover,
+                                         rows: active ? chosen : group.members,
+                                         canMerge: active && selected.count > 1,
+                                         browse: group.stacked ? { openStack = group.stackID } : nil))
+    }
+
+    private func shelf(_ folders: [CollectionGroup], cardCount: Int, chosen: [WorkspaceRecord],
+                       available: CGFloat) -> some View {
+        let layout = CollectionFolderLayout(available: available)
+        let gap = ControlMetrics.collectionCardGap
+        let showTiles = !folders.isEmpty || folderPhase != .idle
+        let capacity = max(1, layout.columns - 1)
+        let tiles = Array(folders.prefix(foldersExpanded ? folders.count : capacity))
+        return VStack(alignment: .leading, spacing: 0) {
+            if let folderParent, !folderParent.isEmpty {
+                RecallLabel(L10n.text("拖到这里移至上一级"), symbol: "arrow.up.left")
+                    .font(ContentFont.caption)
+                    .foregroundStyle(shelfTarget == .parent ? Palette.focus : Palette.muted)
+                    .frame(maxWidth: .infinity, minHeight: ControlMetrics.compactHeight, alignment: .leading)
+                    .background(shelfReader(.parent))
+            }
+            if showTiles {
+                HStack(spacing: 6) {
+                    sectionTitle(L10n.text("文件夹"), count: folders.count)
+                    Spacer()
+                    if folders.count > capacity {
+                        RecallButton(foldersExpanded ? L10n.text("收起") : L10n.text("展开")) {
+                            foldersExpanded.toggle()
+                        }.buttonStyle(FlatButton(.compact))
+                    }
+                }
+                .padding(.bottom, 10)
+                // Measure all visible destinations in one pass, including the draft's stable outer box.
+                VStack(alignment: .leading, spacing: gap) {
+                    ForEach(0..<(tiles.count / layout.columns + 1), id: \.self) { index in
+                        let start = index * layout.columns
+                        let slice = tiles.dropFirst(start).prefix(layout.columns)
+                        HStack(spacing: gap) {
+                            ForEach(slice, id: \.shelfKey) { folder in
+                                shelfTile(folder, width: layout.width)
+                                    .background(frameReader(folder.id))
+                                    .background(shelfReader(folder.shelfKey))
+                            }
+                            if slice.count < layout.columns {
+                                CollectionFolderDraft(width: layout.width, targeted: shelfTarget == .draft,
+                                                      phase: $folderPhase, name: $folderName,
+                                                      save: { saveFolder(draftMembers ?? chosen) }, cancel: clearDraft)
+                                    .frame(width: layout.width, height: layout.width / ControlMetrics.collectionFolderAspect)
+                                    .background(shelfReader(.draft))
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 20)
+            }
+            if cardCount > 0 {
+                HStack(spacing: 6) {
+                    sectionTitle(folderParent == "" ? L10n.text("未归类收藏") : L10n.text("收藏卡片"), count: cardCount)
+                    Spacer()
+                    if !showTiles {
+                        AddAction(title: L10n.text("新建文件夹")) { folderPhase = .naming }
+                    }
+                    let pending = draftMembers ?? chosen
+                    if folderPhase == .naming && !pending.isEmpty {
+                        Text(L10n.text("已选 %@ 项", "\(pending.count)")).font(ContentFont.caption).foregroundStyle(Palette.muted)
+                    }
+                }
+                .padding(.bottom, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func shelfTile(_ group: CollectionGroup, width: CGFloat) -> some View {
+        let targeted = shelfTarget == group.shelfKey
         if group.folder != nil {
-            CollectionFolderCard(model: model, group: group, width: size, compact: layout == .list)
+            CollectionFolderCard(model: model, group: group, width: width, targeted: targeted)
         } else {
-            let active = selected.contains(group.id)
-            let selection = active ? tags : nil
-            CollectionCard(model: model, group: group, width: size, layout: layout, selected: active,
-                           selection: selection ?? CollectionTagSelection(group.members),
-                           activate: { activate(group, flags: $0) },
-                           preview: { preview(group.members) }, browse: { openStack = group.stackID },
-                           drag: CollectionCardDrag(space: library) { origin, event in
-                               track(event, origin: origin, source: group, chosen: chosen)
-                           })
-                .modifier(CollectionCommands(model: model, row: group.cover,
-                                             rows: active ? chosen : group.members,
-                                             canMerge: active && selected.count > 1,
-                                             browse: group.stacked ? { openStack = group.stackID } : nil))
+            CollectionAlbumCard(model: model, group: group, width: width, targeted: targeted,
+                                browse: { openStack = group.stackID }, drag: CollectionCardDrag(space: library) { origin, event in
+                track(event, origin: origin, source: group, chosen: group.members)
+            })
+            .opacity(moving?.group.id == group.id ? 0.22 : 1)
+        }
+    }
+
+    private func sectionTitle(_ title: String, count: Int) -> some View {
+        HStack(spacing: 7) {
+            Text(verbatim: title).font(ContentFont.heading)
+            Text(verbatim: String(count)).font(ContentFont.caption).monospacedDigit().foregroundStyle(Palette.muted)
+        }.frame(minHeight: ControlMetrics.compactHeight)
+    }
+
+    private func clearDraft() {
+        folderPhase = .idle
+        draftMembers = nil
+        folderName = ""
+    }
+
+    private func saveFolder(_ rows: [WorkspaceRecord]) {
+        guard let folderParent, !model.busy else { return }
+        do {
+            let path = try CollectionFolder.newPath(parent: folderParent, name: folderName, all: model.rows)
+            // A folder is a path on its members. Keep an empty destination local until the first drop.
+            if rows.isEmpty {
+                folderName = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                folderPhase = .awaitingDrop
+                return
+            }
+            let drafts = CollectionChange.folder(path).drafts(rows)
+            model.editCollection {
+                try await model.applyCollectionEdits(drafts)
+                clearDraft()
+                clearSelection()
+                foldersExpanded = true
+                model.notice = L10n.text("已创建「%@」", "\(path)")
+            }
+        } catch {
+            model.notice = error.localizedDescription
         }
     }
 
@@ -258,7 +422,7 @@ struct CollectionGrid: View {
         if flags.contains(.shift), let anchor,
            let a = groups.firstIndex(where: { $0.id == anchor }),
            let b = groups.firstIndex(where: { $0.id == group.id }) {
-            selected = Set(groups[min(a,b)...max(a,b)].compactMap { $0.folder == nil ? $0.id : nil })
+            selected = Set(groups[min(a,b)...max(a,b)].compactMap { isOnShelf($0) ? nil : $0.id })
         } else {
             anchor = group.id
             if flags.contains(.command) {
@@ -273,15 +437,18 @@ struct CollectionGrid: View {
         if let first = rows.first { model.collectionPanel = .viewer(rows, first.id) }
     }
 
-    private func liftedCard(_ card: LiftedCard) -> some View {
+    private func liftedCard(_ card: LiftedCard, overFolder: Bool) -> some View {
         let shadow = ControlMetrics.liftShadow
+        let size = max(card.frame.width, card.frame.height)
+        let scale = overFolder ? min(1, ControlMetrics.collectionFolderDragSize / size) : Motion.liftedCardScale
         return CollectionCard(model: model, group: card.group, width: card.frame.width, layout: layout,
                               selected: selected.contains(card.group.id), selection: CollectionTagSelection(card.group.members),
                               activate: { _ in }, preview: {}, browse: {})
             .compositingGroup()
             .shadow(color: .black.opacity(0.34), radius: shadow, y: shadow / 2)
-            .scaleEffect(reduceMotion ? 1 : Motion.liftedCardScale, anchor: card.grip)
-            .opacity(target == nil ? 0.96 : 0.68)
+            .scaleEffect(reduceMotion ? 1 : scale, anchor: card.grip)
+            .opacity(target == nil && shelfTarget == nil ? 0.96 : 0.68)
+            .recallAnimation(Motion.reveal, value: overFolder)
             .offset(x: card.frame.minX, y: card.frame.minY)
             .allowsHitTesting(false).accessibilityHidden(true)
             .transition(.scale(scale: 1 / Motion.liftedCardScale, anchor: card.grip).combined(with: .opacity))
@@ -294,9 +461,11 @@ struct CollectionGrid: View {
         case .cancelled:
             moving = nil
             target = nil
+            shelfTarget = nil
         case .changed(let anchor, let offset), .ended(let anchor, let offset):
             let point = CGPoint(x: origin.x + anchor.x + offset.width, y: origin.y + anchor.y + offset.height)
-            let hit = cardFrames.first { $0.key != source.id && $0.value.contains(point) }?.key
+            let zone = shelfFrames.first { $0.key != source.shelfKey && $0.value.contains(point) }?.key
+            let hit = zone == nil ? cardFrames.first { $0.key != source.id && $0.value.contains(point) }?.key : nil
             if case .changed = event {
                 if let frame = cardFrames[source.id], !frame.isEmpty {
                     let translated = frame.offsetBy(dx: offset.width, dy: offset.height)
@@ -305,12 +474,31 @@ struct CollectionGrid: View {
                     moving = LiftedCard(group: source, frame: translated, grip: grip)
                 }
                 if target != hit { target = hit }
+                shelfTarget = zone
                 return
             }
             moving = nil
             target = nil
-            guard !model.busy, let hit, let destination = groups.first(where: { $0.id == hit }) else { return }
-            drop(selected.contains(source.id) ? chosen : source.members, on: destination)
+            shelfTarget = nil
+            guard !model.busy else {
+                model.notice = L10n.text("正在保存上一项操作，请稍后再拖入。")
+                return
+            }
+            let incoming = selected.contains(source.id) && !chosen.isEmpty ? chosen : source.members
+            switch zone {
+            case .draft:
+                draftMembers = incoming
+                if folderPhase == .awaitingDrop { saveFolder(incoming) }
+                else { folderPhase = .naming }
+            case .parent:
+                if let folderParent { model.changeCollection(incoming, .folder(CollectionFolder.parent(of: folderParent))) }
+            case .path, .album:
+                if let destination = groups.first(where: { $0.shelfKey == zone }) { drop(incoming, on: destination) }
+            case nil:
+                if let hit, let destination = groups.first(where: { $0.id == hit && !isOnShelf($0) }) {
+                    drop(incoming, on: destination)
+                }
+            }
         }
     }
 
@@ -321,6 +509,7 @@ struct CollectionGrid: View {
         model.editCollection {
             try await model.applyCollectionEdits(drafts)
             clearSelection()
+            if target.folder == nil { foldersExpanded = true }
             model.notice = target.folder == nil ? L10n.text("已创建「%@」", "\(path)") : L10n.text("已移入「%@」", "\(path)")
         }
     }
@@ -329,10 +518,12 @@ struct CollectionGrid: View {
 /// Only empty space starts a marquee. Cards handle their own clicks and drags.
 private struct CollectionMarquee: NSViewRepresentable {
     let frames: [RecordID: CGRect]
+    let top: CGFloat
     let changed: (CGRect?, Bool) -> Void
 
     final class Surface: NSView {
         var frames = [RecordID: CGRect]()
+        var top: CGFloat = 0
         var changed: ((CGRect?, Bool) -> Void)?
         private var origin: NSPoint?
         override var isFlipped: Bool { true }
@@ -341,7 +532,7 @@ private struct CollectionMarquee: NSViewRepresentable {
             let local = convert(point, from: superview)
             guard bounds.contains(local) else { return nil }
             if let thumb = ScrollStyle.thumb(in: enclosingScrollView, at: convert(local, to: nil)) { return thumb }
-            guard !frames.isEmpty, !frames.values.contains(where: { $0.contains(local) }) else { return nil }
+            guard local.y >= top, !frames.isEmpty, !frames.values.contains(where: { $0.contains(local) }) else { return nil }
             return self
         }
 
@@ -368,6 +559,7 @@ private struct CollectionMarquee: NSViewRepresentable {
 
     func updateNSView(_ view: Surface, context: Context) {
         view.frames = frames
+        view.top = top
         view.changed = changed
     }
 }

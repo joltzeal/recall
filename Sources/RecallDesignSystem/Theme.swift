@@ -190,6 +190,15 @@ enum Palette {
     static let action = ThemeColor(\.action)
     static let primary = ThemeColor(\.primary)
     static let section = ink.opacity(0.04)
+    static let folderBack = ink.opacity(0.115)
+    static let folderRim = ink.opacity(0.18)
+    static func folderFace(_ theme: ColorPreset) -> LinearGradient {
+        LinearGradient(stops: [
+            .init(color: theme.surface.opacity(0.24), location: 0),
+            .init(color: theme.surface.opacity(0.78), location: 0.48),
+            .init(color: theme.surface.opacity(0.94), location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+    }
     static let accent = ThemeColor(\.accent)
     static let gold = ThemeColor(\.gold)
     static let toast = ThemeColor(\.toast)
@@ -587,8 +596,13 @@ enum ControlMetrics {
     }
     static let liftShadow: CGFloat = 14
     static let collectionCardGap: CGFloat = 14
-    static let collectionFolderHeight: CGFloat = 186
-    static let collectionFolderListWidth: CGFloat = 84
+    static let collectionFolderMinimum: CGFloat = 190
+    static let collectionFolderMaximum: CGFloat = 254
+    static let collectionFolderAspect: CGFloat = 300 / 218
+    static let collectionFolderRadius: CGFloat = 16
+    static let collectionFolderThumbnailRadius: CGFloat = 9
+    static let collectionFolderDragSize: CGFloat = 88
+    static let collectionFolderShadow: CGFloat = 4
     static let collectionFolderInset: CGFloat = 12
     static let projectCardInset: CGFloat = 14
     static let projectCardHeight: CGFloat = 136
@@ -677,6 +691,7 @@ enum ControlMetrics {
 enum Motion {
     static let liftedCardScale: CGFloat = 1.035
     static let folderTargetScale: CGFloat = 0.96
+    static let folderReveal = Animation.spring(duration: 0.38, bounce: 0.12)
     static let shimmerPeriod = 1.45
     static let shimmerFrame = 1.0 / 30
     static let eraseTime = 0.23

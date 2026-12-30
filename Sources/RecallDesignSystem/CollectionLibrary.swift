@@ -89,6 +89,7 @@ struct CollectionLibrary: View {
                 }
             } else {
                 CollectionGrid(model: model, groups: groups, layout: display.layout, inset: metrics.inset,
+                               folderParent: browsing && filters.folder != "" ? path : nil,
                                cardSize: display.cardSize, sort: display.sort)
                     .disabled(searching)
             }

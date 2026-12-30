@@ -1,7 +1,7 @@
 import Foundation
 import RecallContracts
 
-public struct ConfiguredMagpie: ConversationModelRouting, FolderDecisionServing {
+public struct ConfiguredMagpie: ConversationModelRouting, SemanticFolderJudging, FilingVision {
     public init() {}
 
     private let chat = ModelSetting(key: "recall.ai.model", label: L10n.text("文本生成"),
@@ -29,6 +29,14 @@ public struct ConfiguredMagpie: ConversationModelRouting, FolderDecisionServing 
 
     package func decideFolders(_ input: FolderDecisionInput) async throws -> [FolderDecision] {
         try await Magpie(model: decision.currentValue).decideFolders(input)
+    }
+
+    package func membership(topic: String, examples: [String], summaries: [String]) async throws -> [Double] {
+        try await Magpie(model: decision.currentValue).membership(topic: topic, examples: examples, summaries: summaries)
+    }
+
+    package func describe(preview: Data, request: WritingRequest) async throws -> String {
+        try await Magpie(model: chat.currentValue).describe(preview: preview, request: request)
     }
 
     package func conversationModel(id: String?) throws -> any ConversationModel {

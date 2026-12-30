@@ -5,7 +5,7 @@ import RecallPlatform
 public enum Bookmarks {
     public static let module = Module(id: "bookmarks", migrations: CollectionName.bookmarks.migrations + [
         BookmarkRepository.assets, BookmarkRepository.sharedFiles, BookmarkRepository.posts, BookmarkRepository.profiles,
-        BookmarkRepository.folders, BookmarkRepository.webPageText
+        BookmarkRepository.folders, BookmarkRepository.webPageText, BookmarkRepository.filing
     ]) { services in
         let store = DocumentStore(.bookmarks, storage: services.storage) { fields in
             if let rating = fields["rating"], !["1", "2", "3", "4", "5"].contains(rating) {

@@ -6,6 +6,7 @@ enum CollectionPanel: Identifiable {
     case viewer([WorkspaceRecord], RecordID)
     case ai([WorkspaceRecord])
     case web
+    case filing(FilingPage)
     case webFailures
     case webAnalysis([WorkspaceRecord])
     case research(WorkspaceRecord)
@@ -17,6 +18,7 @@ enum CollectionPanel: Identifiable {
         case .viewer: "viewer"
         case .ai: "ai"
         case .web: "web"
+        case .filing: "filing"
         case .webFailures: "webFailures"
         case .webAnalysis: "webAnalysis"
         case .research: "research"
@@ -34,6 +36,7 @@ struct CollectionPanelContent: View {
         case .rules(let sample): CollectionRulesView(model: model, sample: sample, close: close)
         case .viewer(let rows, let start): CollectionViewer(model: model, rows: rows, start: start, close: close)
         case .web: WebWorkView(model: model)
+        case .filing(let page): FilingPanel(model: model, page: page)
         case .webFailures: WebWorkView(model: model, filter: .failed)
         case .webAnalysis(let rows): WebAnalysisReview(model: model, rows: rows)
         case .research(let row): WebResearchView(model: model, row: row)

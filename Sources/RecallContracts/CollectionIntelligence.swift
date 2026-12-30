@@ -19,22 +19,38 @@ package actor CollectionIntelligence {
         package var summarizing: UUID?
         package var running = false
         package var failed = false
+        package var progress: FilingProgress?
+        package var suggestions = 0
+        package var organized = 0
+        package var message: String?
         package init() {}
     }
 
     private let store: (any SmartFolderStoring)?
+    private let embedding: (any LocalEmbedding)?
+    private var review: FilingPlan?
     private let writer: (any RecordWriter)?
     private let settings: CollectionAI
     private let ai: (any TextGeneration)?
     private let decision: (any FolderDecisionServing)?
     private var worker: Task<Void, Never>?
+    private var importing = 0
+
+    package func beginImport() { importing += 1 }
+
+    package func finishImport() {
+        importing -= 1
+        if importing == 0 && rescan { start() }
+    }
     private var rescan = false
     private var history = Set<UUID>()
     private var failed = Set<UUID>()
     private var observers = [UUID: AsyncStream<Status>.Continuation]()
     package private(set) var status = Status()
 
-    init(owner: Feature?, settings: CollectionAI, ai: (any TextGeneration)?, decision: (any FolderDecisionServing)?) {
+    init(owner: Feature?, settings: CollectionAI, ai: (any TextGeneration)?, decision: (any FolderDecisionServing)?,
+         embedding: (any LocalEmbedding)? = nil) {
+        self.embedding = embedding
         store = owner?.reader as? any SmartFolderStoring
         writer = owner?.writer
         self.settings = settings
@@ -74,8 +90,9 @@ package actor CollectionIntelligence {
         history.formUnion(summaries)
         failed.subtract(summaries)
         rescan = true
-        guard worker == nil else { return }
+        guard worker == nil, importing == 0 else { return }
         status = Status()
+        status.suggestions = review?.groups.count ?? 0
         status.failed = !failed.isEmpty
         status.running = true
         notify()
@@ -105,13 +122,14 @@ package actor CollectionIntelligence {
     }
 
     private func drain(_ store: any SmartFolderStoring) async {
-        while rescan && !Task.isCancelled {
+        while rescan && importing == 0 && !Task.isCancelled {
             rescan = false
             do {
                 let queued = try await store.pendingAnalysis()
                 let requested = Set(queued)
                 let work = queued + history.subtracting(queued)
                 history.removeAll()
+                var automatic = Set<UUID>()
                 var candidates: [FolderCandidate]?
                 var candidatePolicy: CollectionAI.Settings?
                 for id in work where !failed.contains(id) {
@@ -122,6 +140,15 @@ package actor CollectionIntelligence {
                             if candidatePolicy != policy {
                                 candidates = nil
                                 candidatePolicy = policy
+                            }
+                            if decision is any SemanticFolderJudging, policy.smartFolders, policy.filing.automatic {
+                                if requested.contains(id), policy.analyzeFiles,
+                                   let row = try await store.records(keys: [id]).first,
+                                   row.values["url"] == nil, row.values["insight"] == nil {
+                                    _ = try await summarize(row)
+                                }
+                                automatic.insert(id)
+                                break
                             }
                             try await process(id, store: store, policy: policy, summarizeFile: requested.contains(id),
                                               candidates: &candidates)
@@ -138,8 +165,22 @@ package actor CollectionIntelligence {
                     status.summarizing = nil
                     notify()
                 }
+                if !automatic.isEmpty && importing > 0 { rescan = true }
+                if !automatic.isEmpty && importing == 0 {
+                    do {
+                        do { try await autoFile(automatic) }
+                        catch WorkspaceError.conflict where importing == 0 && settings.settings.filing.automatic {
+                            try await autoFile(automatic)
+                        }
+                    } catch {
+                        failed.formUnion(automatic)
+                        status.failed = true
+                        status.message = (error as? WorkspaceError)?.errorDescription ?? L10n.text("智能整理失败，请检查模型后重试。")
+                    }
+                }
             } catch { status.failed = true }
         }
+        status.progress = nil
         worker = nil
         status.running = false
         notify()
@@ -152,7 +193,9 @@ package actor CollectionIntelligence {
             source = try await summarize(source)
             if let item = FolderCandidate(source, policy: policy) { candidates?.append(item) }
         }
-        guard policy.smartFolders, let decision, let item = FolderCandidate(source, policy: policy) else {
+        // Legacy decision providers retain their virtual view until they support semantic membership.
+        guard policy.smartFolders, let decision, !(decision is any SemanticFolderJudging),
+              let item = FolderCandidate(source, policy: policy) else {
             try await store.finishAnalysis(source, topic: nil, related: [])
             return
         }
@@ -175,6 +218,131 @@ package actor CollectionIntelligence {
         let result = try proposal.selection(decisions)
         guard settings.settings == policy else { throw WorkspaceError.conflict }
         try await store.finishAnalysis(source, topic: result.topic, related: current.filter { result.related.contains($0.id.key) })
+    }
+
+    private var filing: any FilingStoring {
+        get throws {
+            guard let filing = store as? any FilingStoring else { throw WorkspaceError.unavailable }
+            return filing
+        }
+    }
+
+    package func filingState() async throws -> FilingState {
+        guard let store = store as? any FilingStoring else { return FilingState() }
+        return try await store.filingState()
+    }
+
+    package func filingHistory() async throws -> [FilingRun] { try await filing.filingHistory() }
+    package func pendingReview() async throws -> FilingPlan? {
+        guard let review else { return nil }
+        guard try await filing.filingState().version == review.version else {
+            clearReview()
+            return nil
+        }
+        return review
+    }
+
+    private func updateProgress(_ value: FilingProgress) {
+        status.progress = value
+        notify()
+    }
+
+    package func preview(progress: @escaping @Sendable (FilingProgress) async -> Void) async throws -> FilingPlan {
+        try await prepareFiling(keys: nil, progress: progress)
+    }
+
+    private func prepareFiling(keys: Set<UUID>?, progress: @escaping @Sendable (FilingProgress) async -> Void) async throws -> FilingPlan {
+        guard let ai, let judge = decision as? any SemanticFolderJudging, settings.settings.smartFolders else {
+            throw WorkspaceError.invalid(L10n.text("请开启智能整理并选择文本和决策模型。"))
+        }
+        let planner = try FilingPlanner(store: filing, ai: ai, judge: judge, embedding: embedding,
+                                        settings: settings, policy: settings.settings, progress: progress)
+        return try await planner.plan(automatic: keys)
+    }
+
+    private func autoFile(_ keys: Set<UUID>) async throws {
+        let policy = settings.settings
+        guard policy.smartFolders && policy.filing.automatic else { throw WorkspaceError.conflict }
+        var plan = try await prepareFiling(keys: keys) { await self.updateProgress($0) }
+        try Task.checkCancellation()
+        guard settings.settings == policy else { throw WorkspaceError.conflict }
+        if importing > 0 { rescan = true; return }
+        let moves = plan.moves
+        if !moves.isEmpty {
+            try await filing.commitFiling(moves, kind: .automatic, version: plan.version, source: nil)
+            status.organized += plan.selectedCount
+        }
+        let moved = Set(moves.map(\.row.id.key))
+        let current = try await filing.records(keys: keys)
+        for row in current {
+            let id = row.id.key
+            guard let revision = plan.queuedRevisions[id],
+                  row.revision == revision + (moved.contains(id) ? 1 : 0) else {
+                rescan = true
+                continue
+            }
+            try await filing.finishAnalysis(row, topic: nil, related: [])
+        }
+        for index in plan.groups.indices { plan.groups[index].items.removeAll(where: \.selected) }
+        plan.groups.removeAll { $0.items.isEmpty }
+        plan.version = try await filing.filingState().version
+        if let prior = review, prior.version == plan.version {
+            let fresh = Set(plan.groups.flatMap(\.items).flatMap(\.rows).map(\.id))
+            let pending = prior.groups.flatMap(\.items).flatMap(\.rows)
+            let latest = try await filing.records(keys: Set(pending.map(\.id.key)))
+            let revisions = Dictionary(uniqueKeysWithValues: latest.map { ($0.id, $0.revision) })
+            for var group in prior.groups {
+                group.items.removeAll { item in
+                    item.rows.contains { fresh.contains($0.id) || revisions[$0.id] != $0.revision }
+                }
+                if !group.items.isEmpty { plan.groups.append(group) }
+            }
+        }
+        review = plan.groups.isEmpty ? nil : plan
+        status.suggestions = plan.groups.count
+        if plan.unavailableImages > 0 {
+            status.message = L10n.text("部分图片识别失败，请检查视觉模型。")
+        } else if status.organized > 0 {
+            status.message = L10n.text("已整理 %@ 项", "\(status.organized)")
+        } else if moves.isEmpty && plan.groups.isEmpty {
+            status.message = L10n.text("暂未发现足够相关的收藏。")
+        }
+        notify()
+    }
+
+    private func clearReview() {
+        review = nil
+        status.suggestions = 0
+        notify()
+    }
+
+    package func apply(_ plan: FilingPlan) async throws {
+        try await filing.commitFiling(plan.moves, kind: .review, version: plan.version, source: nil)
+        clearReview()
+    }
+
+    package func editFolder(_ path: String, locked: Bool, detail: String, version: UUID?) async throws {
+        try await filing.editFolder(path, locked: locked, detail: detail, version: version)
+        clearReview()
+    }
+
+    package func relocateFolder(_ path: String, to destination: String?, version: UUID?) async throws {
+        guard !path.isEmpty, destination != path, destination?.hasPrefix(path + "/") != true else {
+            throw WorkspaceError.conflict
+        }
+        let rows = try await filing.list(query: "")
+        let moves = rows.filter { $0.filingPath == path || $0.filingPath.hasPrefix(path + "/") }.map { row in
+            let suffix = row.filingPath.dropFirst(path.count)
+            let target = destination.map { $0 + suffix }
+            return FilingMove(row: row, destination: target)
+        }
+        try await filing.commitFiling(moves, kind: destination == nil ? .dissolve : .merge, version: version, source: path)
+        clearReview()
+    }
+
+    package func undoFiling(_ id: UUID) async throws {
+        try await filing.undoFiling(id)
+        clearReview()
     }
 
     private func summarize(_ row: WorkspaceRecord) async throws -> WorkspaceRecord {

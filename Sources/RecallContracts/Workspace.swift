@@ -46,7 +46,7 @@ public struct Workspace: Sendable {
                 decision: (any DecisionServing)? = nil, collectionAI: CollectionAI = CollectionAI(),
                 webSettings: WebPreferences = WebPreferences(),
                 collectionFactory: CollectionFactory = CollectionFactory(),
-                media: (any CollectionMediaAnalyzing)? = nil) throws {
+                media: (any CollectionMediaAnalyzing)? = nil, embedding: (any LocalEmbedding)? = nil) throws {
         self.collectionFactory = collectionFactory
         self.providers = providers
         self.decision = decision
@@ -71,7 +71,7 @@ public struct Workspace: Sendable {
         self.features = features
         let bookmarks = features.first { $0.layout == .bookmarks }
         intelligence = CollectionIntelligence(owner: bookmarks, settings: collectionAI, ai: ai,
-                                              decision: decision as? any FolderDecisionServing)
+                                              decision: decision as? any FolderDecisionServing, embedding: embedding)
         processing = CollectionProcessing(owner: bookmarks, media: media, intelligence: intelligence)
         plugins = try PluginCatalog(features.flatMap(\.tools) + tools)
     }
@@ -116,9 +116,12 @@ public struct Workspace: Sendable {
         }
         if owner.layout == .bookmarks {
             try collectionRules.apply(to: &pending.values)
-            if localItem, draft.expectedRevision == nil, ai != nil, collectionAI.settings.analyzeFiles,
+            let policy = collectionAI.settings
+            let vision = policy.smartFolders && policy.filing.automatic && policy.filing.images
+                && draft.values["collectionKind"] == CollectionKind.image.rawValue && draft.preview != nil
+            if localItem, draft.expectedRevision == nil, ai != nil, policy.analyzeFiles || vision,
                draft.values["collectionKind"] != CollectionKind.folder.rawValue,
-               ["body", "assetText", "mediaPending", "visualTags"].contains(where: { draft.values[$0] != nil }) {
+               vision || ["body", "assetText", "mediaPending", "visualTags"].contains(where: { draft.values[$0] != nil }) {
                 pending.requestFolderAnalysis = true
             }
         }

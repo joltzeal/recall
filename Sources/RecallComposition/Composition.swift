@@ -54,7 +54,7 @@ public enum Composition {
                              providers: providers ?? SiteProvider.builtins(settings: webSettings),
                              decision: decision, collectionAI: collectionAI, webSettings: webSettings,
                              collectionFactory: collectionFactory ?? CollectionFactory([media]),
-                             media: media)
+                             media: media, embedding: embedding)
         workspace.makeVault = { LocalVault(storage: storage) }
         workspace.makeSites = { SiteService(storage: storage, probe: SiteHTTP.check) }
         workspace.assistant = try AssistantService(storage: storage, workspace: workspace,

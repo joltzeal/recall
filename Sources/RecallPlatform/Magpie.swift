@@ -1,7 +1,7 @@
 import Foundation
 import RecallContracts
 
-public struct Magpie: ToolCalling, DecisionServing {
+public struct Magpie: ToolCalling, DecisionServing, FilingVision {
     let model: String
     let session: URLSession
 
@@ -118,8 +118,23 @@ public struct Magpie: ToolCalling, DecisionServing {
         let choices: [Choice]
     }
 
+    package func describe(preview: Data, request: WritingRequest) async throws -> String {
+        guard let image = CollectionThumbnail.decode(preview), let data = CollectionThumbnail.encode(image)?.data,
+              data.count <= 5_000_000 else { throw WorkspaceError.unavailable }
+        let content: [[String: Any]] = [
+            ["type": "text", "text": request.text],
+            ["type": "image_url", "image_url": ["url": "data:image/png;base64," + data.base64EncodedString()]]
+        ]
+        let payload: [String: Any] = ["model": model, "messages": [["role": "user", "content": content]], "stream": false]
+        return try await completion(Self.request(.chat, body: JSONSerialization.data(withJSONObject: payload)))
+    }
+
     public func generate(_ text: String) async throws -> String {
-        let (data, response) = try await session.data(for: chatRequest(text, stream: false))
+        try await completion(chatRequest(text, stream: false))
+    }
+
+    private func completion(_ request: URLRequest) async throws -> String {
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let result = try JSONDecoder().decode(Response.self, from: data).choices.first?.message?.content,
               !result.isEmpty else { throw WorkspaceError.unavailable }

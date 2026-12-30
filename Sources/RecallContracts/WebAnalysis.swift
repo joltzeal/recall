@@ -170,6 +170,7 @@ public extension Workspace {
                                        subtitle: row.subtitle, values: draft.values)
         draft.values["webJob"] = decision != nil && settings.needsDecision(for: analyzed) ? "match" : nil
         draft.requestFolderAnalysis = collectionAI.settings.smartFolders && decision is any FolderDecisionServing
+            && (!(decision is any SemanticFolderJudging) || collectionAI.settings.filing.automatic)
         Enrichment.clearWebFailure(&draft.values)
         try Task.checkCancellation()
         return try await save(draft)

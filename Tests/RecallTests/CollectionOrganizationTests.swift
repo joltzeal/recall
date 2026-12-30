@@ -67,6 +67,13 @@ import Testing
     let extra = try await workspace.save(workspace.collectionDraft(.text("木勺")))
     let base = L10n.text("新建文件夹")
     let old = try await model.applyCollectionEdits(CollectionChange.folder(base + "/草稿").drafts([extra]))
+    #expect(try CollectionFolder.newPath(parent: base, name: " 新样式 ", all: old) == base + "/新样式")
+    #expect(try CollectionFolder.newPath(parent: "", name: "草稿", all: old) == "草稿")
+    for invalid in [" ", "样式/蓝色", " 草稿 "] {
+        #expect(throws: WorkspaceError.self) {
+            try CollectionFolder.newPath(parent: base, name: invalid, all: old)
+        }
+    }
     let stack = try await model.updateStack([first, second], name: "陶瓷")
     let rows = [third] + stack + old
     let groups = CollectionGroup.make(rows, all: rows, browsing: "")
@@ -107,6 +114,28 @@ import Testing
     let nested = try #require(CollectionGroup.make(old, all: restored, browsing: "").first)
     let changed = try CollectionFolder.rename(nested, to: "其他", all: restored)
     #expect(changed.first?.values["collectionFolder"] == "其他/草稿")
+}
+
+@Test func collectionFolderShelfFitsAndLiftsOneToThreeCovers() {
+    for (available, expected) in [(160, 1), (450, 2), (680, 3), (845, 4)] {
+        let layout = CollectionFolderLayout(available: CGFloat(available))
+        #expect(layout.columns == expected)
+        let gaps = CGFloat(expected - 1) * ControlMetrics.collectionCardGap
+        #expect(layout.width * CGFloat(expected) + gaps <= CGFloat(available) + 0.001)
+    }
+    for count in 1...3 {
+        let rest = (0..<count).map { CollectionFolderLayout.thumbnail(at: $0, count: count, raised: false) }
+        for index in rest.indices {
+            let lifted = CollectionFolderLayout.thumbnail(at: index, count: count, raised: true)
+            #expect(lifted.y < rest[index].y)
+            #expect(lifted.x == rest[index].x)
+        }
+        if count == 2 {
+            #expect(rest[0].x < 0.5 && rest[1].x > 0.5)
+        } else {
+            #expect(rest.last?.x == 0.5)
+        }
+    }
 }
 
 @Test func mosaicFitsPortraitLandscapeAndPartialMatches() {

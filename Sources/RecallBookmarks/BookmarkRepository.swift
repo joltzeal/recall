@@ -98,7 +98,9 @@ struct BookmarkRepository: RecordWriter, InboxCounting, CollectionReading, Colle
     func organize(_ drafts: [Draft]) async throws -> [WorkspaceRecord] {
         try await store.organize(drafts, allowedKeys: [
             "rating", "tags", "excludedTags", "annotation", "collectionFolder", "projectID", "stackID", "stackOrder", "stackName"
-        ])
+        ]) { db in
+            try Self.manualChanges(drafts, db: db)
+        }
     }
 
     func list(query: String) async throws -> [WorkspaceRecord] { try await store.list(query: query) }

@@ -16,8 +16,13 @@ struct CollectionAISettings: View {
             SettingToggle(L10n.text("网页分析与调研"), L10n.text("收藏链接时默认分析公开网页、博主简介、推文及引用文字或仓库代码片段。"), isOn: $policy.webEnabled)
             SettingToggle(L10n.text("新收藏的文字与文件摘要"), L10n.text("将新增正文、文件提取文字、图片识别文字和本机识别的画面标签交给文本模型，每条最多 8 KB。"),
                           isOn: $policy.analyzeFiles)
-            SettingToggle(L10n.text("智能文件夹"), L10n.text("开启时整理已有授权摘要，之后自动整理新摘要。每次将一条摘要和最多 8 条候选摘要交给决策模型判断共同主题。"),
-                          isOn: $policy.smartFolders)
+            SettingToggle(L10n.text("智能整理"), L10n.text("按内容主题分组，保留手动归档和移出的选择。"), isOn: $policy.smartFolders)
+            if policy.smartFolders {
+                FilingSettings(options: $policy.filing)
+                SettingRow(L10n.text("整理记录")) {
+                    RecallButton(L10n.text("查看与撤销")) { model.collectionPanel = .filing(.history) }.buttonStyle(Pill())
+                }
+            }
             SettingToggle(L10n.text("标签与规则"), isOn: $policy.enabled)
             if policy.enabled {
                 SettingToggle(L10n.text("仅从没有手动标签的收藏取样"), isOn: $policy.untaggedOnly)
@@ -28,12 +33,9 @@ struct CollectionAISettings: View {
                 }
             }
         }
-        .onChange(of: policy) { previous, next in
+        .onChange(of: policy) { _, next in
             service.settings = next
             policy = service.settings
-            if !previous.smartFolders && next.smartFolders {
-                Task { await model.workspace.intelligence.organizeHistory() }
-            }
             model.refresh()
         }
     }

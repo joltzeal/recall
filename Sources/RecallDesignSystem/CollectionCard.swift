@@ -188,7 +188,6 @@ enum CollectionLayout: String, CaseIterable {
 
 extension CollectionGroup {
     func coverHeight(_ width: CGFloat) -> CGFloat {
-        if folder != nil { return min(width * 0.6, ControlMetrics.collectionFolderHeight) }
         return stacked ? width / CollectionMosaicLayout(aspects: mosaicAspects).cardAspect : cover.coverHeight(width)
     }
 
@@ -432,7 +431,6 @@ struct CollectionCard: View {
 }
 
 struct CollectionFolderDrop: ViewModifier {
-    let existing: Bool
     let targeted: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -444,7 +442,7 @@ struct CollectionFolderDrop: ViewModifier {
                     ZStack {
                         shape.fill(Palette.focus.opacity(0.16))
                         shape.strokeBorder(Palette.focus, lineWidth: 2)
-                        RecallLabel(existing ? L10n.text("移入文件夹") : L10n.text("创建文件夹"), symbol: "folder.badge.plus")
+                        RecallLabel(L10n.text("创建文件夹"), symbol: "folder.badge.plus")
                             .font(ContentFont.heading).padding(8).background(Palette.surface, in: Capsule())
                     }.allowsHitTesting(false)
                 }
@@ -455,56 +453,99 @@ struct CollectionFolderDrop: ViewModifier {
     }
 }
 
+struct CollectionAlbumCard: View {
+    let model: Workbench
+    let group: CollectionGroup
+    let width: CGFloat
+    let targeted: Bool
+    let browse: () -> Void
+    let drag: CollectionCardDrag
+    @State private var hovered = false
+
+    var body: some View {
+        RecallButton(action: browse) {
+            CollectionFolderArtwork(width: width, raised: hovered || targeted, targeted: targeted) {
+                CollectionFolderFan(model: model, group: group, width: width, raised: hovered || targeted)
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: group.title).font(ContentFont.title).lineLimit(1).truncationMode(.middle)
+                    RecallLabel(targeted ? L10n.text("创建文件夹") : L10n.text("图片组 · %@ 张", "\(group.total)"),
+                                symbol: "square.stack.3d.up", size: 11)
+                        .font(ContentFont.caption).foregroundStyle(Palette.muted)
+                }
+            }
+        }
+        .buttonStyle(FlatButton(.quiet))
+        .overlay {
+            GeometryReader { proxy in
+                let origin = proxy.frame(in: .named(drag.space)).origin
+                RecallDragArea(mode: .move, click: { _ in browse() }) { drag.track(origin, $0) }
+            }
+        }
+        .recallHover($hovered, enabled: true)
+        .modifier(CollectionCommands(model: model, row: group.cover, rows: group.members, canMerge: false, browse: browse))
+    }
+}
+
 struct CollectionFolderCard: View {
     let model: Workbench
     let group: CollectionGroup
     let width: CGFloat
-    let compact: Bool
+    let targeted: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
     @State private var editing: CollectionGroup?
     @State private var name = ""
     @State private var failure: String?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: ControlMetrics.collectionFolderInset, style: .continuous)
-        let layout = compact ? AnyLayout(HStackLayout(spacing: ControlMetrics.collectionFolderInset))
-                             : AnyLayout(VStackLayout(spacing: ControlMetrics.collectionFolderInset))
+        let path = group.folder ?? ""
+        let info = model.filingState.folders[path]
         RecallButton { model.route.collectionFilters.folder = group.folder } label: {
-            layout {
-                CollectionMosaic(model: model, group: group, compact: compact, fixedAspect: true)
-                    .frame(width: compact ? ControlMetrics.collectionFolderListWidth : nil,
-                           height: compact ? ControlMetrics.collectionFolderListWidth : group.coverHeight(width))
-                    .clipShape(RoundedRectangle(cornerRadius: ControlMetrics.rowRadius))
-                HStack(spacing: 6) {
-                    Glyph.mark("Folder")
-                    Text(verbatim: group.title).font(ContentFont.heading).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    Text(L10n.text("%@ 项", "\(group.total)")).font(ContentFont.caption).foregroundStyle(Palette.muted).fixedSize()
-                }.padding(.trailing, ControlMetrics.compactHeight)
+            CollectionFolderArtwork(width: width, raised: hovered || targeted, targeted: targeted) {
+                CollectionFolderFan(model: model, group: group, width: width, raised: hovered || targeted)
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: group.title).font(ContentFont.title)
+                        .lineLimit(1).truncationMode(.middle)
+                    HStack(spacing: 5) {
+                        Text(targeted ? L10n.text("移入文件夹") : L10n.text("%@ 项", "\(group.total)"))
+                            .monospacedDigit().contentTransition(.numericText())
+                            .recallAnimation(Motion.selection, value: group.total)
+                        if info?.generated == true { Glyph.mark("sparkles", 11) }
+                        if info?.locked == true { Glyph.mark("lock", 10) }
+                    }.font(ContentFont.caption).foregroundStyle(Palette.muted)
+                }
+                .padding(.trailing, ControlMetrics.compactHeight)
             }
-            .padding(ControlMetrics.collectionFolderInset)
-            .frame(width: width)
-            .background(Palette.section, in: shape)
-            .overlay(shape.strokeBorder(Palette.outline))
-            .contentShape(shape)
         }
-        .buttonStyle(FlatButton(.inline))
+        .buttonStyle(FlatButton(.quiet))
         .accessibilityLabel(L10n.text("打开文件夹 %@，%@ 项", "\(group.title)", "\(group.total)"))
-        .overlay(alignment: compact ? .trailing : .bottomTrailing) {
+        .recallHelp(group.title)
+        .recallContextMenu {
+            RecallButton(L10n.text("管理文件夹…")) { model.collectionPanel = .filing(.folder(path)) }
+        }
+        .overlay(alignment: .bottomTrailing) {
             IconButton("SquarePen", L10n.text("重命名文件夹"), size: 13, box: .compact) {
                 name = group.title
                 failure = nil
                 editing = group
             }
-            .padding(8)
+            .padding(ControlMetrics.collectionFolderInset)
             .recallPopover(item: $editing) { original in
                 RecallPopover(symbol: "Folder", title: L10n.text("重命名文件夹")) {
                     RecallButton(L10n.text("保存")) { rename(original) }.buttonStyle(PrimaryButton())
                         .disabled(model.busy || name == original.title)
                 } content: {
                     RecallTextField(L10n.text("文件夹名称"), text: $name, error: failure).onSubmit { rename(original) }
+                    RecallButton(L10n.text("管理文件夹…")) {
+                        editing = nil
+                        model.collectionPanel = .filing(.folder(path))
+                    }.buttonStyle(FlatButton(.compact))
                 }
             }
         }
+        .recallHover($hovered, enabled: enabled)
     }
 
     private func rename(_ original: CollectionGroup) {

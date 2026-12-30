@@ -146,6 +146,15 @@ import RecallComposition
     }
 }
 
+@MainActor private func waitForCollectionDrop(_ model: Workbench) async throws {
+    // Bound actual turns on the main actor. Other windows can occupy it during a save.
+    for _ in 0..<200 {
+        if !model.busy { return }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(!model.busy)
+}
+
 @Test(arguments: CollectionLayout.allCases, [false, true])
 @MainActor func collectionDraggingBetweenCardsOrganizesFolder(_ layout: CollectionLayout, existing: Bool) async throws {
     _ = NSApplication.shared
@@ -218,10 +227,103 @@ import RecallComposition
     host.layoutSubtreeIfNeeded()
     #expect(!model.busy)
     try send(.leftMouseUp, at: end)
-    let deadline = ContinuousClock.now + .seconds(2)
-    while model.busy && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    try await waitForCollectionDrop(model)
     let saved = try await workspace.list("bookmarks", query: "")
     #expect(saved.count == 2 && saved.allSatisfy { $0.value("collectionFolder") == folder })
+}
+
+@Test @MainActor func collectionDropsOnTwoFoldersAfterTheirCoversChange() async throws {
+    _ = NSApplication.shared
+    let workspace = try Composition.assemble(Composition.builtins, file: nil, embedding: nil, providers: [])
+    let model = Workbench(workspace)
+    model.select(try #require(workspace.feature(.bookmarks)), grouped: false)
+    var cards = [WorkspaceRecord]()
+    for (order, text) in ["茶具", "咖啡", "茶杯", "滤纸", "茶壶"].enumerated() {
+        var draft = try await workspace.collectionDraft(.text(text))
+        draft.values["batchDate"] = String(order + 10)
+        if order < 2 { draft.values["collectionFolder"] = text }
+        cards.append(try await workspace.save(draft))
+    }
+    model.rows = cards
+    var frames = CollectionCardFrames.Value()
+    let metrics = Metrics(size: CGSize(width: 1280, height: 800))
+    let host = NSHostingView(rootView: CollectionLibrary(model: model, metrics: metrics)
+        .onPreferenceChange(CollectionCardFrames.self) { frames = $0 }.recallAppearance())
+    host.sizingOptions = []
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 740),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    defer { window.contentView = nil }
+    for (source, folder) in [(2, "茶具"), (3, "咖啡"), (4, "茶具")] {
+        try await settleScrolling(in: host)
+        let scroll = try #require(descendants(host, of: NSScrollView.self).first)
+        let document = try #require(scroll.documentView)
+        let container = try #require(host.superview)
+        let card = try #require(frames[cards[source].id])
+        let tile = try #require(model.rows.filter { $0.filingPath == folder }.compactMap { frames[$0.id] }.first)
+        let start = document.convert(CGPoint(x: card.midX, y: card.minY + 21), to: nil)
+        let end = document.convert(CGPoint(x: tile.midX, y: tile.midY), to: nil)
+        let area = try #require(host.hitTest(container.convert(start, from: nil)) as? RecallDragArea.Surface)
+        func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        area.mouseDown(with: try event(.leftMouseDown, start))
+        area.mouseDragged(with: try event(.leftMouseDragged, end))
+        area.mouseUp(with: try event(.leftMouseUp, end))
+        try await waitForCollectionDrop(model)
+        #expect(model.rows.first { $0.id == cards[source].id }?.filingPath == folder)
+    }
+}
+
+@Test @MainActor func collectionLibrarySeparatesFoldersFromSingleCardsAndStacks() async throws {
+    _ = NSApplication.shared
+    let workspace = try Composition.assemble(Composition.builtins, file: nil, embedding: nil, providers: [])
+    let model = Workbench(workspace)
+    model.select(try #require(workspace.feature(.bookmarks)), grouped: false)
+    func bookmark(_ title: String, folder: String? = nil, order: Int? = nil) -> WorkspaceRecord {
+        var values = ["collectionKind": "text", "body": title]
+        values["collectionFolder"] = folder
+        if let order {
+            values["stackID"] = "茶具"
+            values["stackOrder"] = String(order)
+        }
+        return WorkspaceRecord(id: RecordID("bookmarks"), revision: 1, title: title, subtitle: "", values: values)
+    }
+    let single = bookmark("桌布")
+    let stack = bookmark("茶杯", order: 0)
+    let member = bookmark("茶盘", order: 1)
+    let direct = bookmark("相机", folder: "摄影")
+    let nested = bookmark("取景", folder: "摄影/构图")
+    model.rows = [single, stack, member, direct, nested]
+    let metrics = Metrics(size: CGSize(width: 1180, height: 800))
+    var frames = CollectionCardFrames.Value()
+    let library = CollectionLibrary(model: model, metrics: metrics)
+        .transaction { $0.disablesAnimations = true }
+        .onPreferenceChange(CollectionCardFrames.self) { frames = $0 }
+        .recallAppearance()
+    let host = NSHostingView(rootView: library)
+    host.sizingOptions = []
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: metrics.mainWidth, height: 740),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    defer { window.contentView = nil }
+    try await settleScrolling(in: host)
+    let folder = try #require(frames[direct.id] ?? frames[nested.id])
+    let card = try #require(frames[single.id])
+    let stackCard = try #require(frames[stack.id])
+    #expect(frames.count == 3)
+    #expect(folder.maxY < min(card.minY, stackCard.minY))
+
+    model.route.collectionFilters.folder = "摄影"
+    try await settleScrolling(in: host)
+    let subfolder = try #require(frames[nested.id])
+    let inside = try #require(frames[direct.id])
+    #expect(frames.count == 2 && subfolder.maxY < inside.minY)
+
+    model.route.collectionFilters.folder = ""
+    try await settleScrolling(in: host)
+    #expect(Set(frames.keys) == [single.id, stack.id])
 }
 
 @Test @MainActor func collectionScrollThumbReceivesMouseDrags() async throws {
