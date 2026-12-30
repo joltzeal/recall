@@ -972,7 +972,8 @@ public struct WorkspaceView: View {
     public var body: some View {
         let key = model.request
         GeometryReader { proxy in
-            let metrics = Metrics(size: proxy.size, noteFocus: model.inNoteLibrary && model.noteSession?.focusMode == true)
+            let metrics = Metrics(size: proxy.size, noteFocus: model.inNoteLibrary && model.noteSession?.focusMode == true,
+                                  externalNote: !model.inNoteLibrary && model.noteSession != nil)
             HStack(spacing: 0) {
                 if !metrics.noteFocus {
                     NavigationPanel(model: model, metrics: metrics, grouped: $grouped,

@@ -6,8 +6,11 @@ struct NoteModeOptions: View {
     let canSplit: Bool
 
     var body: some View {
+        if session.mode != .inline {
+            RecallButton(L10n.text("原地编辑")) { session.switchMode(.inline) }
+        }
         if session.mode != .edit {
-            RecallButton(L10n.text("返回编辑")) { session.switchMode(.edit) }
+            RecallButton(L10n.text("Markdown 源码")) { session.switchMode(.edit) }
         }
         if session.mode != .preview {
             RecallButton(L10n.text("预览")) { session.switchMode(.preview) }
@@ -37,6 +40,7 @@ struct NoteToolbar: View {
     private var modeTitle: String {
         switch session.mode {
         case .edit: "Markdown"
+        case .inline: L10n.text("原地编辑")
         case .preview: L10n.text("预览")
         case .split: L10n.text("分栏预览")
         }
@@ -49,6 +53,8 @@ struct NoteToolbar: View {
                     RecallLabel(L10n.text("编辑正文"), symbol: "Pencil", size: 15)
                 }
                 .keyboardShortcut("e").recallHelp(L10n.text("编辑正文"), shortcut: "⌘ E")
+            } else if session.mode == .inline {
+                Text(L10n.text("输入 / 插入内容")).font(ContentFont.caption).foregroundStyle(Palette.muted)
             } else {
                 RecallIconMenu(title: L10n.text("标题级别"), symbol: "textformat", tint: Palette.secondary) {
                     NoteHeadingOptions(commands: commands)
@@ -107,7 +113,7 @@ struct NoteEditorControls<Extra: View>: View {
     var body: some View {
         if !session.conflicted && (session.dirty || session.locked) {
             saveButton
-        } else if library && !session.conflicted && session.original.expectedRevision != nil {
+        } else if library && session.mode != .preview && !session.conflicted && session.original.expectedRevision != nil {
             RecallLabel(L10n.text("已保存"), symbol: "Check", size: 13)
                 .foregroundStyle(Palette.muted)
                 .padding(.trailing, ControlMetrics.inset)

@@ -338,6 +338,43 @@ enum SiteTheme {
     static let historyHeight: CGFloat = 22
 }
 
+enum NoteTheme {
+    static let columnWidth: CGFloat = 820
+    static let sideInset: CGFloat = 66
+    static let title = Font.system(size: 34, weight: .medium)
+    static let compactTitle = Font.system(size: 28, weight: .medium)
+    static let titleGap: CGFloat = 24
+    static let paragraphGap: CGFloat = 8
+    static let lineSpacing: CGFloat = 5
+    static let headingGap: CGFloat = 22
+    static let headingFonts = [26, 22, 20, 18, 16, 16].map { Font.system(size: CGFloat($0), weight: .medium) }
+    static let blockGap: CGFloat = 16
+    static let quoteRule: CGFloat = 4
+    static let quoteInset: CGFloat = 12
+    static let quoteFill = Palette.focus.opacity(0.09)
+    static let codeFont = Font.system(size: 14, design: .monospaced)
+    static let codeGutter: CGFloat = 46
+    static let codeGutterGap: CGFloat = 14
+    static let codeHeader: CGFloat = 32
+    static let blockRadius: CGFloat = 8
+    static let tableTop: CGFloat = 29.5
+    static let tableBottom: CGFloat = 22
+    static let cellWidth: CGFloat = 86
+    static let cellInset = EdgeInsets(top: 10, leading: 13, bottom: 10, trailing: 13)
+    static let gridLine: CGFloat = 1
+    static let commandWidth: CGFloat = 218
+    static let commandRows = 6
+    static let commandGap: CGFloat = 6
+    static let inlineLimit: CGFloat = 360
+    static let inlineMinHeight: CGFloat = 30
+    static var inlineBody: NSFont { .systemFont(ofSize: 16) }
+    static let captionHeight: CGFloat = 20
+    static let captionGap: CGFloat = 6
+    static let treeRow: CGFloat = 30
+    static let treeGap: CGFloat = 1
+    static let treeIndent: CGFloat = 20
+}
+
 enum AssistantTheme {
     static let conversationWidth: CGFloat = 760
     // Leave room for the full AppKit overlay hit area, including its expanded state.
@@ -402,6 +439,7 @@ private struct RecallAppearance: ViewModifier {
 struct Metrics {
     let size: CGSize
     var noteFocus = false
+    var externalNote = false
     var sidebarWidth: CGFloat { noteFocus ? 0 : rail + menu }
     var mainWidth: CGFloat { max(0, size.width - sidebarWidth) }
     // Keep the transcript aligned with the composer while the scroll view spans the pane.
@@ -424,8 +462,12 @@ struct Metrics {
     var agendaProjectWidth: CGFloat { compact ? 110 : 155 }
     var noteRow: CGFloat { short ? 51 : 56 }
     var noteListWidth: CGFloat { min(304, max(184, (mainWidth / 4).rounded())) }
-    var noteEditorWidth: CGFloat { noteFocus ? mainWidth : mainWidth - noteListWidth - ControlMetrics.hairline }
-    var compactNoteList: Bool { noteListWidth < 220 }
+    var noteEditorWidth: CGFloat { externalNote ? mainWidth - noteListWidth - ControlMetrics.hairline : mainWidth }
+    var compactNoteList: Bool { (externalNote ? noteListWidth : menu) < 220 }
+    var noteReadingInset: CGFloat {
+        let margin = min(NoteTheme.sideInset, max(ControlMetrics.readingGap, (noteEditorWidth - 480) / 4))
+        return max(margin, (noteEditorWidth - NoteTheme.columnWidth) / 2)
+    }
     var compactNoteEditor: Bool { noteEditorWidth < 440 }
     var noteToolbarGap: CGFloat { compactNoteEditor ? 2 : 12 }
     var splitNote: Bool { noteEditorWidth >= 640 }

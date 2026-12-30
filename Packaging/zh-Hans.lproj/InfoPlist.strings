@@ -1,6 +1,7 @@
 "Recall dashboard widget" = "Recall 工作台组件";
 "Recall kanban card" = "Recall 看板卡片";
 "Recall collection card" = "Recall 收藏卡片";
+"NSBluetoothAlwaysUsageDescription" = "根据所选蓝牙设备的信号判断离席和返回，在你离开时锁定 Mac。";
 "NSLocalNetworkUsageDescription" = "站点面板需要访问你添加并启用监控的局域网站点，检测可用性和响应时间。";
 "NSAppleEventsUsageDescription" = "使用收藏当前网页快捷键时，读取前台浏览器的当前标签页网址和标题。";
 "NSMicrophoneUsageDescription" = "点击项目麦克风后录入语音，转写到随手记。";

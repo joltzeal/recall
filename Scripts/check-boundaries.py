@@ -16,7 +16,8 @@ allowed = {
     "RecallDesignSystem": {"Foundation", "SwiftUI", "AppKit", "RecallContracts", "UniformTypeIdentifiers",
                            "AVFoundation", "AVKit", "PDFKit", "Quartz"},
     "RecallPlatform": {"Foundation", "GRDB", "RecallContracts", "Vision", "NaturalLanguage", "CryptoKit", "CommonCrypto", "LocalAuthentication", "Darwin", "PDFKit",
-                       "ImageIO", "UniformTypeIdentifiers", "WebKit", "AVFoundation", "Speech", "Security", "Network"},
+                       "ImageIO", "UniformTypeIdentifiers", "WebKit", "AVFoundation", "Speech", "Security", "Network",
+                       "CoreBluetooth", "IOKit", "Observation", "OpenDirectory"},
 }
 source_roots = [root / "Sources", root / "plugins/credentials/Sources",
                 root / "plugins/sites/Sources", root / "plugins/nexus-vault/Host"]

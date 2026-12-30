@@ -57,6 +57,7 @@ public enum Composition {
                              media: media, embedding: embedding)
         workspace.makeVault = { LocalVault(storage: storage) }
         workspace.makeSites = { SiteService(storage: storage, probe: SiteHTTP.check) }
+        workspace.makeProximity = { ProximityService(system: $0) }
         workspace.assistant = try AssistantService(storage: storage, workspace: workspace,
                                                    channel: file == nil ? nil : TelegramChannel(),
                                                    lookups: assistantLookups)

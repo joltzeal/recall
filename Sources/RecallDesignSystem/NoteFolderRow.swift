@@ -50,23 +50,26 @@ struct NoteFolderRow: View {
 
     var body: some View {
         let open = model.expandedNoteFolders.contains(folder.id)
-        HStack(spacing: 0) {
+        HoverActions { hovering in
             RecallButton {
                 if open { model.expandedNoteFolders.remove(folder.id) }
                 else { model.expandedNoteFolders.insert(folder.id) }
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: ControlMetrics.labelSpacing) {
                     DisclosureGlyph(open: open)
-                    Glyph("Folder", 14)
+                    Glyph.mark("Folder", 15)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: folder.name).font(ContentFont.heading).foregroundStyle(Palette.ink)
+                        Text(verbatim: folder.name).font(ContentFont.record).foregroundStyle(Palette.glassLabel)
                         if let project { Text(verbatim: project).font(ContentFont.small) }
                     }
                     Spacer(minLength: 0)
-                    Text("\(members.count)").font(ContentFont.small).monospacedDigit()
+                    if hovering { Spacer().frame(width: ControlMetrics.height) }
                 }
-                .padding(.leading, 6).frame(minHeight: 32).contentShape(Rectangle())
+                .padding(.leading, ControlMetrics.labelSpacing)
+                .frame(minHeight: NoteTheme.treeRow).contentShape(Rectangle())
             }.buttonStyle(FlatButton(.row)).recallHelp(folder.name)
+                .accessibilityValue("\(members.count)")
+        } actions: {
             RecallIconMenu(title: L10n.text("文件夹操作")) { actions }
         }
         .lineLimit(1).foregroundStyle(Palette.secondary)

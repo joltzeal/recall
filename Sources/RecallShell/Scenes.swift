@@ -30,6 +30,7 @@ public struct RecallScenes: Scene {
                           desk: session.desk,
                           openProject: DirectoryAccess.openProject, openDirectory: DirectoryAccess.open)
                 .environment(\.countdownScheduler, session.countdown)
+                .environment(\.proximity, session.proximity)
                 .environment(\.conversationCenter, session.conversations)
                 .environment(\.updateRestart, UpdateRestart(check: session.checkForCapture, launch: AppRestart.launch))
                 .environment(\.unavailableShortcuts, session.unavailableShortcuts)
@@ -109,6 +110,13 @@ public struct RecallScenes: Scene {
     private var menuGroups: [[Item]] {
         guard session.workspace != nil else { return [] }
         var groups: [[Item]] = [session.captureActions.map(\.item)]
+        if let service = session.proximity, service.settings.enabled, service.activity == .idle {
+            let paused = service.settings.pausedUntil != nil
+            groups.append([
+                Item(paused ? L10n.text("恢复离席锁屏") : L10n.text("暂停离席锁屏一小时"), "lock",
+                     hint: service.bluetoothIssue ?? service.status, perform: service.togglePause)
+            ])
+        }
         if session.credentials != nil {
             groups.append([
                 Item(L10n.text("凭据库"), "key", hint: session.credentialsAvailable ? shortcuts[.credentials].hint : nil,

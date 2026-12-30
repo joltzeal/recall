@@ -8,7 +8,7 @@ final class NoteEditSession {
     private(set) var original: Draft
     private(set) var restoredFrom: Int?
     var draft: Draft
-    enum Mode { case edit, split, preview }
+    enum Mode { case edit, inline, split, preview }
     enum Submission: Equatable { case save(Bool), reload }
     enum Panel: String, Identifiable {
         case metadata, summary
@@ -313,19 +313,20 @@ struct NoteEditorHost: View {
             if let metrics, !inLibrary { header(metrics) }
             if let feature = workspace[session.draft.id.feature] {
                 let inset = metrics?.inset ?? ControlMetrics.fieldGroupInset
-                if let metrics {
+                let reading = inLibrary && session.mode == .preview
+                if let metrics, !reading {
                     heading(metrics)
                         .padding(.horizontal, inset)
                         .padding(.top, ControlMetrics.contentTop)
                 }
                 NoteBody(session: session, workspace: workspace, feature: feature, focused: $focus,
-                         canSplit: metrics?.splitNote ?? false, inset: inset)
-                    .padding(.top, metrics == nil ? ControlMetrics.fieldVertical : ControlMetrics.inset)
-                    .padding(.bottom, ControlMetrics.contentTop)
+                         canSplit: metrics?.splitNote ?? false, inset: inset, readingMetrics: reading ? metrics : nil)
+                    .padding(.top, reading ? 0 : (metrics == nil ? ControlMetrics.fieldVertical : ControlMetrics.inset))
+                    .padding(.bottom, reading ? 0 : ControlMetrics.contentTop)
                 if session.failure != nil || session.conflicted || organizationFailed || (inLibrary && isRecovery) {
                     feedback.padding(.horizontal, inset).padding(.bottom, ControlMetrics.fieldInset)
                 }
-                if let metrics {
+                if let metrics, !reading {
                     NoteToolbar(session: session, metrics: metrics)
                 }
             } else {

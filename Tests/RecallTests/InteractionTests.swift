@@ -1438,6 +1438,96 @@ private struct CaptureStub: ImageRecognition {
     #expect(NoteThumbnail.firstImageKey(in: "![网络图片](https://example.org/photo.jpg)") == nil)
 }
 
+@Test @MainActor func noteMathKeepsCodeAndTaskSourcePositions() throws {
+    let source = #"""
+    速度 $v$，行内代码 `$v$`，价格 $12 到 $20。
+
+    $$
+    v = \frac{\Delta s}{\Delta t}
+    $$
+
+    - [ ] 复核结果
+    """#
+    let document = NoteMarkdown(source)
+    let rendered = try document.attributedString(for: source)
+    let text = String(rendered.characters)
+    #expect(text.contains("速度 \u{FFFC}，行内代码 $v$，价格 $12 到 $20。"))
+    #expect(!text.contains("$$"))
+    #expect(rendered.runs.contains { run in
+        if case .codeBlock(let language) = run.presentationIntent?.components.first?.kind {
+            return language == "math" && String(rendered[run.range].characters).contains(#"\frac{\Delta s}{\Delta t}"#)
+        }
+        return false
+    })
+    let marker = try #require(document.tasks.values.first)
+    #expect(marker.range.location == (source as NSString).range(of: "[ ]").location + 1)
+    #expect(document.source == source && String(document.content.characters).contains("$v$"))
+}
+
+@Test func noteBlockEditsPreserveFencesUnicodeAndSeparators() throws {
+    let source = "## 潮池 🐚\r\n\r\n~~~swift\r\nlet n = 1\r\n\r\n~~~\r\n\r\n| A | B |\r\n| - | - |\r\n| c | d |\r\n\r\n> 重复\r\n"
+    var page = NoteBlocks(NoteMarkdown(source))
+    try #require(page.ranges.count == 5)
+    #expect(page[1] == "~~~swift\r\nlet n = 1\r\n\r\n~~~")
+    #expect(page[2].hasSuffix("| c | d |"))
+    page.replace(0, with: "## 海")
+    page.replace(3, with: "> 重复 🐠")
+    let edited = source.replacingOccurrences(of: "潮池 🐚", with: "海")
+        .replacingOccurrences(of: "重复", with: "重复 🐠")
+    #expect(page.source == edited)
+    page.replace(4, with: "下一段")
+    #expect(page.source == edited + "\r\n下一段")
+    page.replace(4, with: "")
+    #expect(page.source == edited)
+}
+
+@Test @MainActor func noteSlashCommandsKeepCaretAndUndoInNativeEditor() async throws {
+    _ = NSApplication.shared
+    for source in ["https://example.org", "/usr/bin", "~~~swift\n/code", "///", "项目 /h1"] {
+        #expect(NoteInsertion.request(in: source, selection: NSRange(location: source.utf16.count, length: 0)) == nil)
+    }
+    let workspace = try Composition.assemble(Composition.builtins, file: nil)
+    let session = NoteEditSession(try #require(workspace.feature(.notes)).draft(text: ""))
+    session.mode = .inline
+    let size = CGSize(width: 820, height: 600)
+    let view = NoteEditorHost(workspace: workspace, session: session, projects: [],
+                              metrics: Metrics(size: size), cancel: {}, didSave: { _ in })
+    let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).recallAppearance())
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    defer { window.contentView = nil }
+    let deadline = ContinuousClock.now + .seconds(10)
+    while session.commands.editor == nil && ContinuousClock.now < deadline {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(15))
+    }
+    let editor = try #require(session.commands.editor as? NoteSourceView)
+    window.makeFirstResponder(editor)
+    let source = "📚\r\n\r\n/code"
+    editor.insertText(source, replacementRange: editor.selectedRange())
+    // Choosing a command is a separate user event from typing the filter.
+    try await Task.sleep(for: .milliseconds(30))
+    host.layoutSubtreeIfNeeded()
+    let tools = session.commands.tools
+    tools.update(for: editor)
+    let request = try #require(tools.request)
+    try #require(request.choices.count == 1)
+    #expect(request.range == (source as NSString).range(of: "/code"))
+    tools.apply(request.choices[0], to: editor)
+    let expected = "📚\r\n\r\n```\r\n\r\n```"
+    #expect(session.draft.values["body"] == expected)
+    #expect(editor.selectedRange().location == "📚\r\n\r\n```\r\n".utf16.count)
+    editor.undoManager?.undo()
+    #expect(editor.string == source)
+    #expect(session.draft.values["body"] == source)
+    editor.setSelectedRange((source as NSString).range(of: "📚"))
+    editor.scrollRangeToVisible(editor.selectedRange())
+    try await Task.sleep(for: .milliseconds(40))
+    host.layoutSubtreeIfNeeded()
+    tools.update(for: editor)
+    #expect(tools.selection == editor.selectedRange() && tools.request == nil)
+}
+
 @Test func notePreviewUsesMarkdownForEveryBody() {
     for text in ["明早九点开会", "# 访谈", "提醒**带上书**。", "- [ ] 回访", "> 引用", "甲 | 乙\n--- | ---\n1 | 2"] {
         let document = NoteMarkdown(text)

@@ -11,6 +11,7 @@ final class Session {
     deinit { siteMonitor?.cancel() }
 
     private var sites: (any SiteServing)?
+    private(set) var proximity: (any ProximityServing)?
     private(set) var conversations: ConversationCenter?
     @ObservationIgnored private var island: IslandController?
 
@@ -392,6 +393,12 @@ final class Session {
         Task { [self] in
             await load(using: start)
             guard let workspace else { return }
+            if let makeProximity = workspace.makeProximity {
+                proximity = makeProximity(MacProximitySystem { [weak self] in
+                    self?.credentials?.desk.lock()
+                })
+                proximity?.restore()
+            }
             if let center = ConversationCenter(workspace: workspace, open: ConversationOpener.open) {
                 conversations = center
                 center.quickActions = captureActions

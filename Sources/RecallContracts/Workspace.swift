@@ -18,6 +18,7 @@ public struct Workspace: Sendable {
     package var conversations: (any ConversationReading)?
     package var makeVault: (@Sendable () -> any CredentialVault)?
     package var makeSites: (@Sendable () -> any SiteServing)?
+    package var makeProximity: (@MainActor @Sendable (any ProximitySystem) -> any ProximityServing)?
     public package(set) var assistant: (any BotServing)?
     public var collectionRules = CollectionRuleRegistry()
     public let collectionAI: CollectionAI

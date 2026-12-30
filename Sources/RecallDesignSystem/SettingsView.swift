@@ -3,7 +3,7 @@ import RecallContracts
 
 struct SettingsPage: Identifiable {
     enum ID: Hashable {
-        case general, colors, shortcuts, module(FeatureLayout), web, assistant, plugins
+        case general, colors, shortcuts, module(FeatureLayout), web, assistant, proximity, plugins
         case updates
         #if DEBUG
         case components
@@ -49,7 +49,7 @@ struct SettingsPage: Identifiable {
         switch id {
         case .general, .colors, .shortcuts, .updates: ""
         case .module: L10n.text("工作台")
-        case .web, .assistant, .plugins: L10n.text("服务与扩展")
+        case .web, .assistant, .proximity, .plugins: L10n.text("服务与扩展")
         #if DEBUG
         case .components: L10n.text("开发")
         #endif
@@ -96,6 +96,10 @@ struct SettingsPage: Identifiable {
             pages.append(Self(id: .assistant, title: L10n.text("常驻助手"), glyph: "bubble.left.and.bubble.right",
                               keywords: L10n.searchTerms("主动程度 通知 渠道 Telegram 定时 预算 巡检 静音 记忆")))
         }
+        if workspace.makeProximity != nil {
+            pages.append(Self(id: .proximity, title: L10n.text("离席锁屏"), glyph: "lock",
+                              keywords: L10n.searchTerms("离席 锁屏 蓝牙 手表 自动解锁 返回 设备 校准 Apple Watch iPhone BLE")))
+        }
         pages.append(Self(id: .plugins, title: L10n.text("插件"), glyph: "puzzlepiece.extension",
                           keywords: L10n.searchTerms("添加插件文件 安装 更新 停用 卸载 扩展 权限 清单 服务地址 图片源 站点面板 内网优先 凭据库 快速新建凭据 PIN Touch ID Nexus Vault")))
         #if DEBUG
@@ -134,6 +138,7 @@ struct SettingsView: View {
     @FocusState private var searching: Bool
     @State private var searchSelection: SettingsPage.ID?
     @State private var assistantPanel: AssistantDesk.Panel?
+    @Environment(\.proximity) private var proximity
     #if DEBUG
     @State private var previewToast: RecallToast?
     #endif
@@ -290,6 +295,8 @@ struct SettingsView: View {
                     }
                 }
             }
+        case .proximity:
+            if let proximity { ProximitySettingsPage(service: proximity) }
         case .plugins:
             PluginSettings(model: model)
         }

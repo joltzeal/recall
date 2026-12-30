@@ -8,8 +8,8 @@
     <key>CFBundleIconFile</key><string>Recall.icns</string>
     <key>CFBundleName</key><string>Recall</string>
     <key>CFBundleExecutable</key><string>Recall</string>
-    <key>CFBundleVersion</key><string>19</string>
-    <key>CFBundleShortVersionString</key><string>0.8.9</string>
+    <key>CFBundleVersion</key><string>20</string>
+    <key>CFBundleShortVersionString</key><string>0.8.10</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>UTExportedTypeDeclarations</key>
     <array>
@@ -48,6 +48,7 @@
             <key>NSRequiredContext</key><dict/>
         </dict>
     </array>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Use the signal from your selected Bluetooth device to lock your Mac when you leave and detect your return.</string>
     <key>NSLocalNetworkUsageDescription</key><string>Check availability and response times for local sites you enable in the Sites panel.</string>
     <key>NSAppTransportSecurity</key>
     <dict>

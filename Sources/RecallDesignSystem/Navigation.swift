@@ -41,6 +41,7 @@ struct NavigationPanel: View {
     @State private var projectsOpen = false
     @State private var workspaceOpen = true
     @State private var moreOpen = false
+    @State private var showingWorkspace = false
     @State private var collecting = false
     @State private var expanded = Set<RecordID>()
     @State private var numbers = [SidebarTarget: Int]()
@@ -78,7 +79,12 @@ struct NavigationPanel: View {
                 rail.zIndex(1)
                 if let desk, desk.visible { AssistantMenu(desk: desk, metrics: metrics) }
                 else if let sites = model.sitePage { SiteMenu(desk: sites, metrics: metrics, back: model.closeSites) }
-                else { menu.transition(.opacity) }
+                else if model.inNoteLibrary, !showingWorkspace, let feature = model.active {
+                    NoteDirectory(model: model, feature: feature, metrics: metrics, notes: model.libraryNotes) {
+                        showingWorkspace = true
+                    }
+                    .frame(width: metrics.menu)
+                } else { menu.transition(.opacity) }
             }
         }
         .frame(width: metrics.sidebarWidth)
@@ -104,6 +110,7 @@ struct NavigationPanel: View {
             }
         }
         .onChange(of: model.route.feature, initial: true) { _, id in
+            showingWorkspace = false
             if let layout = workspace[id]?.layout, [.projects, .plan, .notes, .bookmarks, .list].contains(layout) {
                 workspaceOpen = true
             }
@@ -159,11 +166,12 @@ struct NavigationPanel: View {
             if let notes = workspace.feature(.notes) {
                 railButton(L10n.text("笔记"), "FileText", active: activeRail == .notes) {
                     workspaceOpen = true
+                    showingWorkspace = false
                     if let desk, desk.visible {
                         desk.visible = false
                         if model.inNoteLibrary { return }
                     }
-                    model.select(notes, grouped: grouped)
+                    if !model.inNoteLibrary || model.searching { model.select(notes, grouped: grouped) }
                 }
             }
             if let desk {
@@ -376,6 +384,10 @@ struct NavigationPanel: View {
         let count = feature.layout == .today ? model.todayCount : feature.layout == .inbox ? model.inboxCount : 0
         let item = link(.feature(feature.id), feature.label, symbol: feature.glyph, count: showCounts ? count : 0) {
             desk?.visible = false
+            if feature.layout == .notes && model.inNoteLibrary && !model.searching {
+                showingWorkspace = false
+                return
+            }
             model.select(feature, grouped: grouped)
         }
         if feature.layout == .bookmarks {

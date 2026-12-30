@@ -44,23 +44,50 @@ struct NoteActions: View {
 
     private var libraryHeader: some View {
         let selected = model.rows.first { $0.id == model.noteSession?.original.id }
-        let compact = metrics.compactNoteEditor
+        let compact = metrics.narrow
         return HStack(spacing: ControlMetrics.labelSpacing) {
             if let session = model.noteSession {
                 if session.dirty || (selected == nil && !model.rows.isEmpty) {
                     IconButton("ArrowLeft", L10n.text("取消编辑")) { model.back() }
                         .recallShortcut(.cancel).disabled(session.locked)
-                } else if let selected {
-                    IconButton("book", L10n.text("查看笔记详情、来源和关联")) { model.open(selected) }
                 }
                 folderMenu(session, selected: selected)
+                let reading = session.mode == .preview
+                if let selected, reading || !compact {
+                    Glyph("ChevronRight", 10).foregroundStyle(Palette.muted)
+                    RecallButton { model.open(selected) } label: {
+                        Text(verbatim: NoteMarkdown.excerpt(selected.title))
+                            .font(ContentFont.heading).foregroundStyle(Palette.ink).truncationMode(.middle)
+                    }
+                    .buttonStyle(FlatButton(.compact))
+                    .recallHelp(L10n.text("查看笔记详情、来源和关联"))
+                }
                 Spacer(minLength: 0).frame(height: ControlMetrics.titleBar).background(WindowDragArea())
+                if feature.writer != nil && !metrics.noteFocus {
+                    newNote
+                }
+                if reading && !compact {
+                    IconButton("pencil.line", L10n.text("原地编辑"), tint: Palette.secondary) {
+                        session.switchMode(.inline)
+                    }
+                    .disabled(session.processing || session.generating || session.confirming || session.locked)
+                }
+                IconButton(reading ? "SquarePen" : "eye", reading ? L10n.text("编辑正文") : L10n.text("预览"),
+                           shortcut: "⌘ E", tint: Palette.ink) {
+                    session.switchMode(reading ? .edit : .preview)
+                }
+                .keyboardShortcut("e")
+                .disabled(session.processing || session.generating || session.confirming || session.locked)
+                if let selected, let archive = model.workspace.noteArchive, !compact {
+                    IconButton("Link2", L10n.text("关联记录")) { model.sheet = .links(selected, archive) }
+                }
                 NoteEditorControls(session: session, workspace: model.workspace, feature: feature,
                                    projects: model.projects, canSplit: metrics.splitNote, library: true,
                                    history: compact ? nil : historyAction(selected)) {
                     Divider()
                     RecallButton(L10n.text("导入 Markdown 或 TXT"), action: importFile)
                     if let selected {
+                        RecallButton(L10n.text("查看笔记详情、来源和关联")) { model.open(selected) }
                         if let archive = model.workspace.noteArchive {
                             if compact {
                                 RecallButton(L10n.text("版本历史")) { model.sheet = .versions(selected, archive) }
@@ -73,12 +100,17 @@ struct NoteActions: View {
                 }.id(ObjectIdentifier(session)).fixedSize()
             } else {
                 Spacer().frame(height: ControlMetrics.titleBar).background(WindowDragArea())
+                if feature.writer != nil { newNote }
                 RecallIconMenu(title: L10n.text("更多操作")) { RecallButton(L10n.text("导入 Markdown 或 TXT"), action: importFile) }
             }
         }
-        .font(ContentFont.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+        .font(ContentFont.record).foregroundStyle(Palette.secondary).lineLimit(1)
         .padding(.leading, metrics.noteFocus ? ControlMetrics.windowButtons : 0)
         .workspaceHeader(metrics)
+    }
+
+    private var newNote: some View {
+        IconButton("Plus", L10n.text("新建笔记"), tint: Palette.ink) { model.create(.notes) }
     }
 
     private func historyAction(_ row: WorkspaceRecord?) -> (() -> Void)? {
@@ -103,7 +135,7 @@ struct NoteActions: View {
                 RecallIconMenu(title: L10n.text("笔记文件夹 · ") + name, symbol: "Folder") { options }
             } else {
                 RecallMenu(.compact) { options } label: {
-                    MenuTitle(title: name, symbol: "Folder")
+                    Text(verbatim: name).font(ContentFont.record).foregroundStyle(Palette.secondary)
                 }.recallHelp(name)
             }
         }

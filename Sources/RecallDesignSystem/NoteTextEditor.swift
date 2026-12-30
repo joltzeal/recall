@@ -7,6 +7,27 @@ final class NoteSourceView: NSTextView {
     weak var commands: NoteCommands?
     var pasteFiles: (([CollectionInput], NSRange) -> Void)?
     var openFile: ((URL) -> Void)?
+    var finishBlock: (() -> Void)?
+    private var toolsScheduled = false
+
+    func updateTools() {
+        guard commands?.tools.anchor != nil, !toolsScheduled else { return }
+        toolsScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.toolsScheduled = false
+            guard let commands = self.commands, commands.editor === self else { return }
+            commands.tools.update(for: self)
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if isEditable, !hasMarkedText() {
+            if commands?.tools.handle(event, in: self) == true { return }
+            if event.keyCode == 53, let finishBlock { finishBlock(); return }
+        }
+        super.keyDown(with: event)
+    }
 
     private static let fileTypes: [NSPasteboard.PasteboardType] = [
         .fileURL, .init("NSFilenamesPboardType"), .png, .tiff, .init(UTType.jpeg.identifier),
@@ -18,6 +39,11 @@ final class NoteSourceView: NSTextView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.keyCode == 53, window?.firstResponder === self, !hasMarkedText(),
+           commands?.tools.selection != nil || finishBlock != nil {
+            keyDown(with: event)
+            return true
+        }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard modifiers == .command, window?.firstResponder === self, isEditable,
               !hasMarkedText(), let commands else { return super.performKeyEquivalent(with: event) }
@@ -55,6 +81,7 @@ struct NoteTextEditor: NSViewRepresentable {
     var focused: FocusState<String?>.Binding
     let inset: CGFloat
     var maximumHeight: CGFloat?
+    var finishBlock: (() -> Void)?
     let pasteFiles: (([CollectionInput], NSRange) -> Void)?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.openURL) private var openURL
@@ -62,10 +89,20 @@ struct NoteTextEditor: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        NotificationCenter.default.removeObserver(coordinator)
+        coordinator.text = nil
+        guard let editor = coordinator.editor else { return }
+        if editor.commands?.editor === editor { editor.commands?.editor = nil }
+        editor.finishBlock = nil
+        editor.pasteFiles = nil
+        editor.openFile = nil
+    }
+
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NoteSourceView.scrollableTextView()
         ScrollStyle.configureTextArea(scroll)
-        guard let editor = scroll.documentView as? NSTextView else { return scroll }
+        guard let editor = scroll.documentView as? NoteSourceView else { return scroll }
         editor.isRichText = false
         editor.importsGraphics = false
         editor.drawsBackground = false
@@ -81,6 +118,10 @@ struct NoteTextEditor: NSViewRepresentable {
         editor.textContainerInset = NSSize(width: inset, height: ControlMetrics.noteVerticalInset)
         editor.setAccessibilityLabel(L10n.text("笔记正文"))
         editor.delegate = context.coordinator
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
+                                               name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        context.coordinator.editor = editor
         editor.textStorage?.delegate = context.coordinator
         commands.editor = editor
         DispatchQueue.main.async { [weak editor] in
@@ -108,6 +149,7 @@ struct NoteTextEditor: NSViewRepresentable {
             editor.textContainerInset = NSSize(width: inset, height: ControlMetrics.noteVerticalInset)
         }
         editor.commands = commands
+        editor.finishBlock = finishBlock
         editor.pasteFiles = pasteFiles
         editor.openFile = { openURL($0) }
         let coordinator = context.coordinator
@@ -138,12 +180,20 @@ struct NoteTextEditor: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSTextStorageDelegate {
         var text: Binding<String>?
+        weak var editor: NoteSourceView?
         let undo = UndoManager()
         var focusRequested = false
         var lastSource: String?
         var styledPreset: String?
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
+        func textViewDidChangeSelection(_ notification: Notification) { editor?.updateTools() }
+        func textDidChange(_ notification: Notification) { editor?.updateTools() }
+        func textDidEndEditing(_ notification: Notification) { editor?.updateTools() }
+        @objc func scrolled() {
+            if editor?.commands?.tools.selection != nil { editor?.updateTools() }
+        }
 
         // Undo and redo can edit the storage without a textDidChange notification.
         func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions,
@@ -164,9 +214,10 @@ struct NoteTextEditor: NSViewRepresentable {
             let followEnd = editor.window?.firstResponder === editor && selection.location == storage.length &&
                 editor.visibleRect.maxY >= editor.bounds.maxY - 1
             let paragraph = NSMutableParagraphStyle()
-            paragraph.lineSpacing = 5
+            paragraph.lineSpacing = NoteTheme.lineSpacing
+            let editingBlock = (editor as? NoteSourceView)?.finishBlock != nil
             let base: [NSAttributedString.Key: Any] = [
-                .font: ContentFont.editorBody, .foregroundColor: NSColor(theme.ink),
+                .font: editingBlock ? NoteTheme.inlineBody : ContentFont.editorBody, .foregroundColor: NSColor(theme.ink),
                 .paragraphStyle: paragraph
             ]
             editor.defaultParagraphStyle = paragraph
@@ -223,6 +274,7 @@ struct NoteTextEditor: NSViewRepresentable {
 
 @MainActor final class NoteCommands {
     weak var editor: NSTextView?
+    let tools = NoteEditingTools()
 
     func focus() {
         guard let editor, editor.isEditable else { return }

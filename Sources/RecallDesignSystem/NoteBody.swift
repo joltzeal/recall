@@ -9,6 +9,7 @@ struct NoteBody: View {
     var focused: FocusState<String?>.Binding
     let canSplit: Bool
     let inset: CGFloat
+    let readingMetrics: Metrics?
 
     private var values: Values { session.draft.values }
     private var image: Data? { session.draft.image }
@@ -119,11 +120,27 @@ struct NoteBody: View {
         NoteFiles(record: session.draft.id, archive: workspace.noteArchive, pending: session.draft.noteFiles)
     }
 
+    private func paste(_ inputs: [CollectionInput], _ range: NSRange) {
+        guard operation == nil else { return }
+        begin(.paste(inputs, range))
+    }
+
     private var editor: some View {
-        NoteTextEditor(text: text, document: document, commands: commands, focused: focused, inset: inset) { inputs, range in
-            guard operation == nil else { return }
-            begin(.paste(inputs, range))
+        Group {
+            if session.mode == .inline && !reading {
+                NoteInlineDocument(text: text, document: document, files: files, commands: commands,
+                                   focused: focused, inset: inset, busy: session.processing || session.locked,
+                                   paste: paste)
+            } else {
+                sourceEditor
+            }
         }
+        .overlay { if !reading { NoteToolOverlay(commands: commands) } }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var sourceEditor: some View {
+        NoteTextEditor(text: text, document: document, commands: commands, focused: focused, inset: inset, pasteFiles: paste)
             .opacity(reading ? 0 : 1).allowsHitTesting(!reading).accessibilityHidden(reading)
             .disabled(reading)
             .overlay(alignment: .topLeading) {
@@ -140,17 +157,29 @@ struct NoteBody: View {
 
     private var rendered: some View {
         let content = proposal ?? text.wrappedValue
+        let layout = proposal == nil ? readingMetrics : nil
         return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: NoteTheme.paragraphGap) {
+                if let layout, let title = values["title"], !title.isEmpty {
+                    Text(verbatim: title)
+                        .font(layout.short ? NoteTheme.compactTitle : NoteTheme.title)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, NoteTheme.titleGap - NoteTheme.paragraphGap)
+                }
                 if !content.isEmpty {
                     if let proposal {
                         NoteDocumentView(text: proposal, files: files)
-                    } else if let document, !reading || document.source == content {
+                    } else if let document {
                         NoteMarkdownPreview(document: document, files: files) { marker, done in
                             guard !session.locked, !session.confirming, !session.processing,
                                   !session.generating, !NoteEditSession.composing(in: session.window) else { return }
                             commands.setTask(in: document.source, marker: marker, done: done)
                         }
+                        // While checking off a task, keep the loaded images and viewport alive.
+                        // Split editing can remove attachments, so it needs a fresh loader.
+                        .id(document.hasImages)
+                        .id(reading ? nil : document.id)
                     } else {
                         RecallLoading(L10n.text("正在排版笔记")).controlSize(.small)
                     }
@@ -162,7 +191,9 @@ struct NoteBody: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, inset).padding(.vertical, ControlMetrics.noteVerticalInset)
+            .padding(.horizontal, layout?.noteReadingInset ?? inset)
+            .padding(.top, layout?.top ?? ControlMetrics.noteVerticalInset)
+            .padding(.bottom, layout == nil ? ControlMetrics.noteVerticalInset : ControlMetrics.readingBottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .transaction { $0.animation = nil }
